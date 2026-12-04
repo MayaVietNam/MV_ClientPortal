@@ -801,7 +801,9 @@ function entry(){
 function render(){
   const root=document.getElementById('root');
   const view=!S.role?entry():S.role==='customer'?portal():admin();
+  const ae=document.activeElement,fid=ae&&ae.id&&root.contains(ae)&&/^(SELECT|INPUT|TEXTAREA)$/.test(ae.tagName)?ae.id:'';
   root.innerHTML=view+modal()+(S.toast?'<div class="toast" role="status">'+esc(S.toast)+'</div>':'');
+  if(fid&&!S.modal){const ne=document.getElementById(fid);if(ne)ne.focus();}   /* 再描画でフォーカスが外れ、キーボード選択が途中で止まるのを防ぐ */
   if(S.role==='customer'&&S.tab==='order')est();
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-stop]')&&!e.target.closest('[data-a]'))e.stopPropagation();},true);
