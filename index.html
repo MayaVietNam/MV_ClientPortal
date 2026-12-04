@@ -317,9 +317,15 @@ function newOrderMails(o){
   const c=cust(o.cust),k=calc(o),E=o.product==='esim';
   const ids=(o.devs&&o.devs.length?o.devs:(o.pick||[]));
   const imei=ids.length?ids.map(id=>id+' / IMEI '+dv(id).imei).join('\n  '):'-';
-  const delJa=E?'なし(QRをメールで送付)':(o.noDel?'不要(自社保有端末のみ)':'必要: 追加 '+(o.extra||o.qty)+'台 → '+o.addr);
-  const staff={subject:'【新規注文】'+o.id+' / '+c.name+(E?'(eSIM)':o.noDel?'(配送不要)':'(配送あり)'),
-   body:'新しい注文が入りました。\n\n注文番号: '+o.id+'\n顧客: '+c.name+'(Tax ID '+(MSTS[c.id]||'-')+')\n商品: '+(E?'eSIM '+planLabel(o):'Wi-Fiレンタル '+packOf(o)+'/日')+'\n国: '+cj(o.country)+'\n数量: '+o.qty+qu(o)+'\n期間: '+o.start+' 〜 '+o.end+'('+k.days+'日)\n指定端末:\n  '+imei+'\n配送: '+delJa+'\n割引: '+(E?'-':k.dp+'%')+'\n合計(税込): '+vnd(k.total)+'\n見積番号: '+o.quote+(o.note?'\nメモ: '+o.note:'')+'\n\n【次の対応】\n1. 内容を確認して承認\n'+(E?'2. eSIMを発行して顧客へ送付\n':'2. '+(o.noDel?'端末を有効化(配送なし)\n':'配送を手配し、端末を有効化\n'))};
+  const dEn=E?'None (QR code sent by email)':(o.noDel?'Not required (own devices only)':'Required: '+(o.extra||o.qty)+' additional device(s) -> '+o.addr);
+  const dVi=E?'Không (gửi mã QR qua email)':(o.noDel?'Không cần (chỉ dùng thiết bị đang giữ)':'Cần giao: thêm '+(o.extra||o.qty)+' thiết bị -> '+o.addr);
+  const prod=E?'eSIM '+planLabel(o):'Wi-Fi / '+packOf(o)+' per day';
+  const staff={subject:'[Đơn mới / New order] '+o.id+' - '+c.name+(E?' (eSIM)':o.noDel?' (no delivery)':' (delivery)'),
+   body:'Có đơn hàng mới. / A new order has been placed.\n\n'+
+   'Mã đơn / Order no.: '+o.id+'\nKhách hàng / Customer: '+c.name+' (Tax ID '+(MSTS[c.id]||'-')+')\nSản phẩm / Product: '+prod+'\nQuốc gia / Country: '+cvn(o.country).join(' / ')+'\nSố lượng / Quantity: '+o.qty+'\nThời gian / Period: '+o.start+' ~ '+o.end+' ('+k.days+')\n'+
+   (E?'':'Thiết bị chỉ định / Selected devices:\n  '+imei+'\n')+
+   'Giao hàng / Delivery: '+dVi+'\n  '+dEn+'\nChiết khấu / Discount: '+(E?'-':k.dp+'%')+'\nTổng (gồm thuế) / Total (incl. tax): '+vnd(k.total)+'\nSố báo giá / Quote no.: '+o.quote+(o.note?'\nGhi chú / Note: '+o.note:'')+'\n\n'+
+   'Việc cần làm / Next steps:\n1. Kiểm tra và duyệt đơn / Review and approve\n'+(E?'2. Phát hành eSIM và gửi cho khách / Issue the eSIM and send it to the customer\n':'2. '+(o.noDel?'Kích hoạt thiết bị (không cần giao) / Activate the device (no delivery)\n':'Sắp xếp giao hàng và kích hoạt thiết bị / Arrange delivery and activate the device\n'))};
   const delEn=E?'QR code will be sent by email':(o.noDel?'No delivery (your own devices)':'Deliver '+(o.extra||o.qty)+' additional device(s) to: '+o.addr);
   const delVi=E?'Mã QR sẽ được gửi qua email':(o.noDel?'Không cần giao (dùng thiết bị của quý khách)':'Giao '+(o.extra||o.qty)+' thiết bị mượn thêm đến: '+o.addr);
   const cp=E?findPlan(o.plan):null;
