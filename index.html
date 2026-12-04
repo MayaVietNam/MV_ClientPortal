@@ -279,7 +279,7 @@ DB.devices.find(x=>x.id==='D13').state='repair';
 mk('MYVN-0006','akebono','TH',3,-1,5,'issued',[]);Object.assign(DB.orders[DB.orders.length-1],{product:'esim',plan:'TH|q|10GB/10days',email:'staff@akebono.example',addr:''});
 seq=6;
 
-const S={role:null,cust:null,tab:null,modal:null,toast:'',filter:'all',q:'',hf:{prod:'all',st:'all',q:''},err:'',uid:''};
+const S={role:null,cust:null,tab:null,modal:null,toast:'',filter:'all',q:'',hf:{prod:'all',st:'all',q:'',d1:'',d2:''},err:'',uid:''};
 const form={product:'wifi',etype:'d',plan:'TH|d|2GB/day',email:'',country:'JP',pack:'5GB',qty:2,sel:[],users:{},extra:0,start:day(3),end:day(7),addr:'',note:''};
 S.lang=(()=>{try{return localStorage.getItem('mv_lang')==='en'?'en':'vi';}catch(_){return 'vi';}})();
 const T=(en,vi)=>S.lang==='vi'?vi:en;
@@ -297,6 +297,8 @@ const isHolder=cid=>DB.devices.some(d=>d.holder===cid);
 const covered=o=>o.product!=='esim'&&!!o.noDel;
 const wq=()=>(form.product==='wifi'&&isHolder(S.cust))?form.sel.length+(+form.extra||0):form.qty;
 const dv=id=>DB.devices.find(x=>x.id===id);
+const nowStamp=()=>new Date().toLocaleString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).slice(0,16);
+const ordAt=o=>o.createdAt||o.created||'';
 const uname=(u,id)=>u&&u[id]?String(u[id]).trim():'';
 const imeiList=(ids,u)=>ids.map(id=>id+' ('+dv(id).imei+(uname(u,id)?' / '+uname(u,id):'')+')').join(', ');
 const add=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return fmt(d);};
@@ -370,6 +372,7 @@ const A={
   loginC(){S.role='customer';S.cust=document.getElementById('loginCust').value;S.tab='order';},
   loginA(id){S.role=id;S.tab='dash';},
   logout(){S.role=null;S.cust=null;S.modal=null;},
+  hfClear(){S.hf={prod:'all',st:'all',q:'',d1:'',d2:''};},
   tab(id){S.tab=id;if(id==='history'||id==='account')pull();},
   filter(id){S.filter=id;},
   quote(id){S.modal={type:'quote',id};},
@@ -386,7 +389,7 @@ const A={
     S.modal=null;
     seq++;
     const id=ORDER_HOOK.url?'MV'+TODAY.slice(2).replace(/-/g,'')+'-'+String(Math.floor(Math.random()*9000)+1000):'MYVN-'+String(seq).padStart(4,'0');
-    const base={id,cust:S.cust,country:form.country,pack:E?undefined:form.pack,qty:Q,start:form.start,status:'pending',devs:[],created:TODAY,quote:qno(),note:form.note.trim()};
+    const base={id,cust:S.cust,country:form.country,pack:E?undefined:form.pack,qty:Q,start:form.start,status:'pending',devs:[],created:TODAY,createdAt:nowStamp(),quote:qno(),note:form.note.trim()};
     const o=E?Object.assign(base,{product:'esim',plan:form.plan,end:add(form.start,findPlan(form.plan).days-1),email:form.email.trim(),addr:''}):Object.assign(base,{product:'wifi',email:form.email.trim(),end:form.end,addr:form.addr.trim()||'(自社保有端末を使用)',noDel:HLD&&!(+form.extra>0),pick:HLD?form.sel.slice():[],users:HLD?Object.fromEntries(form.sel.filter(id=>uname(form.users,id)).map(id=>[id,uname(form.users,id)])):{},extra:HLD?(+form.extra||0):Q,activated:false});
     DB.orders.push(o);sync('order',o);
     const c=cust(S.cust),k=calc(o);
@@ -444,6 +447,8 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.dataset.q!==undefined){S.q=el.value;render();const n=document.getElementById('q');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
   if(el.dataset.hq!==undefined){S.hf.q=el.value;render();const n=document.getElementById('hq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
+  if(el.dataset.hd1!==undefined){S.hf.d1=el.value;render();return;}
+  if(el.dataset.hd2!==undefined){S.hf.d2=el.value;render();return;}
   if(el.dataset.hp!==undefined){S.hf.prod=el.value;render();return;}
   if(el.dataset.hs!==undefined){S.hf.st=el.value;render();return;}
   if(el.dataset.u){form.users[el.dataset.u]=el.value;return;}
@@ -469,7 +474,14 @@ function exportXlsx(){
   const o=ord(S.modal&&S.modal.id);if(!o)return;
   if(typeof XLSX==='undefined'){toast(tj('Excelの書き出し部品を読み込めませんでした','Could not load the Excel library','Không tải được thư viện Excel'));render();return;}
   const k=calc(o),c=cust(o.cust);
-  const rows=[['BÁO GIÁ DỊCH VỤ / SERVICE QUOTATION'],['Số/No.',o.quote],['Ngày/Date',dmy(o.created)],['Bill to',c.name],['MST',MSTS[c.id]||''],[],
+  const EX=o.product==='esim';
+  const rows=EX?[['BÁO GIÁ DỊCH VỤ / SERVICE QUOTATION'],['Số/No.',o.quote],['Ngày/Date',dmy(o.created)],['Bill to',c.name],['MST',MSTS[c.id]||''],[],
+    ['STT','Quốc gia / Country','Gói cước / Package','SL / Qty','Đơn giá / Price (VND)','Thành tiền / Amount (VND)'],
+    [1,cen(o.country),k.plan.en,o.qty,k.rate,Math.round(k.total)],[],
+    ['','','','','Cộng tiền eSIM / Subtotal (excl. VAT)',Math.round(k.total-k.vat)],
+    ['','','','','VAT (10%) 価格に含む',Math.round(k.vat)],
+    ['','','','','TỔNG ĐÃ GỒM THUẾ / TOTAL (INC. TAX)',Math.round(k.total)],[],
+    ['Thanh toán / Payment: CONG TY TNHH MAYA VIETNAM - 0071001226890 - Vietcombank, Chi nhánh TP.HCM']]:[['BÁO GIÁ DỊCH VỤ / SERVICE QUOTATION'],['Số/No.',o.quote],['Ngày/Date',dmy(o.created)],['Bill to',c.name],['MST',MSTS[c.id]||''],[],
     ['STT','Quốc gia / Country','Dung lượng / Package','SL / Qty','Thời gian SD / Period','Số ngày / Days','Đơn giá / Price (VND)','Giảm giá / Discount (VND)','Bảo hiểm / Insurance','Thành tiền / Amount (VND)'],
     [1,cen(o.country),(o.product==='esim'?k.plan.en:packOf(o)+' high speed data/day'),o.qty,o.start+' ~ '+o.end,k.days,k.rate,-Math.round(k.dsc),0,Math.round(o.product==='esim'?k.total:k.net)],[],
     ['','','','','','','','','Cộng tiền WiFi / Subtotal',Math.round(o.product==='esim'?k.total:k.net)],
@@ -478,7 +490,7 @@ function exportXlsx(){
     ['Thanh toán / Payment: CONG TY TNHH MAYA VIETNAM - 0071001226890 - Vietcombank, Chi nhánh TP.HCM']];
   const ws=XLSX.utils.aoa_to_sheet(rows);
   ws['!cols']=[{wch:6},{wch:18},{wch:28},{wch:8},{wch:24},{wch:10},{wch:16},{wch:18},{wch:36},{wch:20}];
-  Object.keys(ws).forEach(a=>{const cell=ws[a];if(a[0]!=='!'&&cell&&typeof cell.v==='number'&&/^[GHIJ]/.test(a))cell.z='#,##0';});
+  Object.keys(ws).forEach(a=>{const cell=ws[a];if(a[0]!=='!'&&cell&&typeof cell.v==='number'&&(EX?/^[EF]/:/^[GHIJ]/).test(a))cell.z='#,##0';});
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Quotation');
   const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
   saveFile('Quotation_'+o.quote.replace('/','-')+'.xlsx',new Uint8Array(out));
@@ -572,18 +584,18 @@ function portal(){
     inner=vAccount();
   }else{
     const all=DB.orders.filter(o=>o.cust===S.cust).sort((a,b)=>b.id.localeCompare(a.id)),H=S.hf,hq=H.q.trim().toLowerCase();
-    const mine=all.filter(o=>(H.prod==='all'||(H.prod==='esim')===(o.product==='esim'))&&(H.st==='all'||o.status===H.st)&&(!hq||[o.id,o.note,o.plan,o.pack,cname(o.country),(o.devs||[]).join(' '),(o.pick||[]).join(' '),Object.values(o.users||{}).join(' ')].join(' ').toLowerCase().includes(hq)));
+    const mine=all.filter(o=>(H.prod==='all'||(H.prod==='esim')===(o.product==='esim'))&&(H.st==='all'||o.status===H.st)&&(!H.d1||ordAt(o).slice(0,10)>=H.d1)&&(!H.d2||ordAt(o).slice(0,10)<=H.d2)&&(!hq||[ordAt(o),o.id,o.note,o.plan,o.pack,cname(o.country),(o.devs||[]).join(' '),(o.pick||[]).join(' '),Object.values(o.users||{}).join(' ')].join(' ').toLowerCase().includes(hq)));
     const fbar='<div class="tools"><input id="hq" data-hq type="search" placeholder="'+T('Search order no., Budget Code, user, device…','Tìm mã đơn, Budget Code, người dùng, thiết bị…')+'" value="'+esc(H.q)+'" aria-label="'+T('Search','Tìm kiếm')+'">'+
       '<select data-hp aria-label="'+T('Product','Sản phẩm')+'">'+[['all',T('All products','Tất cả sản phẩm')],['wifi','Wi-Fi'],['esim','eSIM']].map(x=>'<option value="'+x[0]+'"'+(H.prod===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+
       '<select data-hs aria-label="'+T('Status','Trạng thái')+'"><option value="all">'+T('All statuses','Tất cả trạng thái')+'</option>'+Object.keys(STL).map(k=>'<option value="'+k+'"'+(H.st===k?' selected':'')+'>'+T(STL[k][0],STL[k][1])+'</option>').join('')+'</select>'+
-      '<span class="muted small">'+mine.length+' / '+all.length+'</span></div>';
+      '<label class="small muted" style="display:flex;align-items:center;gap:6px;flex:1 1 100%">'+T('Order date','Ngày đặt')+'<input type="date" data-hd1 value="'+H.d1+'" aria-label="'+T('From','Từ')+'" style="flex:0 1 160px"> ~ <input type="date" data-hd2 value="'+H.d2+'" aria-label="'+T('To','Đến')+'" style="flex:0 1 160px">'+(H.d1||H.d2||H.q||H.prod!=='all'||H.st!=='all'?' <button class="sm" data-a="hfClear" data-id="x">'+T('Clear filters','Xóa lọc')+'</button>':'')+'<span style="margin-left:auto">'+mine.length+' / '+all.length+'</span></label></div>';
     inner='<div class="stack">'+fbar+(mine.map(o=>{
       const k=calc(o);
       const ES=o.product==='esim';
       let steps=ES?[['pending',T('Pending approval','Chờ duyệt')],['issued',T('eSIM issued','Đã phát hành eSIM')]]:[['pending',T('Pending approval','Chờ duyệt')],['delivery',T('Delivery','Giao hàng')],['using',T('In use','Đang sử dụng')],['end',o.status==='onsite'?T('On-site','Đặt tại công ty'):(o.noDel?T('Completed','Hoàn tất'):T('Returned','Đã trả'))]];
       let idx=ES?{pending:0,issued:1,cancelled:-1}[o.status]:{pending:0,delivery:1,using:2,onsite:3,returned:3,cancelled:-1}[o.status];
       if(!ES&&o.noDel){steps.splice(1,1);if(idx>=2)idx--;}
-      return '<div class="card"><div class="row" style="align-items:center"><div style="flex:2 1 220px"><b>'+o.id+'</b> '+pill(o.status,o)+'<div class="muted small">'+(ES?'eSIM '+pname(findPlan(o.plan)):'Wi-Fi')+' / '+esc(cname(o.country))+' / '+o.qty+' × '+(ES?'eSIM':T('device','thiết bị'))+' / '+o.start+' ~ '+o.end+(ES||!k.dp?'':' ('+T('discount','chiết khấu')+' '+k.dp+'%)')+'</div>'+(ES?'':devLineC(o))+'</div>'+
+      return '<div class="card"><div class="row" style="align-items:center"><div style="flex:2 1 220px"><b>'+o.id+'</b> '+pill(o.status,o)+'<div class="muted small">'+T('Ordered','Ngày đặt')+': '+esc(ordAt(o))+'</div><div class="muted small">'+(ES?'eSIM '+pname(findPlan(o.plan)):'Wi-Fi')+' / '+esc(cname(o.country))+' / '+o.qty+' × '+(ES?'eSIM':T('device','thiết bị'))+' / '+o.start+' ~ '+o.end+(ES||!k.dp?'':' ('+T('discount','chiết khấu')+' '+k.dp+'%)')+'</div>'+(ES?'':devLineC(o))+'</div>'+
       '<div style="flex:1 1 140px;text-align:right"><b>'+vnd(k.total)+'</b><div class="muted small">'+T('incl. tax','đã gồm thuế')+'</div></div><div style="flex:0 0 auto">'+btn('quote',o.id,T('View quotation','Xem báo giá'))+(o.status==='pending'?' '+btn('cancel',o.id,T('Cancel order','Hủy đơn'),'bad'):'')+'</div></div>'+
       (idx<0?'':'<div class="tl">'+steps.map((s,i)=>'<div class="'+(i<=idx?'done ':'')+(i===idx?'cur st-'+o.status+(o.noDel?' fin':''):'')+'">'+s[1]+'</div>').join('')+'</div>')+'</div>';
     }).join('')||'<div class="card muted">'+(all.length?T('No orders match the filter.','Không có đơn hàng phù hợp.'):T('No orders yet.','Chưa có đơn hàng nào.'))+'</div>')+'</div>';
@@ -744,7 +756,7 @@ function quoteDoc(o){
   if(E){
     const lab=k.plan.vn,labE=k.plan.en,cn=cvn(o.country);
     const sec='<div class="sec">1. Bảng giá eSIM (giá đã bao gồm thuế) <span class="en" style="font-weight:400">/ eSIM price list (tax inclusive)</span></div>'+
-    '<table><thead><tr><th>STT<br><i>No.</i></th><th>Quốc gia<br><i>Country</i></th><th>Gói cước<br><i>Package</i></th><th>SL<br><i>Qty</i></th><th>Đơn giá<br><i>Price</i></th><th>Thành tiền<br><i>Amount</i></th><th>Ghi chú<br><i>Note</i></th></tr></thead><tbody><tr><td>1</td><td style="text-align:left">'+cn[0]+'<br><span class="en"><b>'+cn[1]+'</b></span></td><td style="text-align:left">'+lab+'<br><span class="en"><b>'+labE+'</b></span></td><td>'+o.qty+'</td><td class="r">'+vn(k.rate)+'</td><td class="r">'+vn(k.sub)+'</td><td style="font-size:9px">Giá niêm yết / List: '+vn(k.list)+'</td></tr></tbody></table>'+
+    '<table><thead><tr><th>STT<br><i>No.</i></th><th>Quốc gia<br><i>Country</i></th><th>Gói cước<br><i>Package</i></th><th>SL<br><i>Qty</i></th><th>Đơn giá<br><i>Price</i></th><th>Thành tiền<br><i>Amount</i></th><th>Ghi chú<br><i>Note</i></th></tr></thead><tbody><tr><td>1</td><td style="text-align:left">'+cn[0]+'<br><span class="en"><b>'+cn[1]+'</b></span></td><td style="text-align:left">'+lab+'<br><span class="en"><b>'+labE+'</b></span></td><td>'+o.qty+'</td><td class="r">'+vn(k.rate)+'</td><td class="r">'+vn(k.sub)+'</td><td>—</td></tr></tbody></table>'+
     '<div style="margin-top:8px">'+(k.dp?'<div class="tot"><span>Giảm giá / Discount ('+k.dp+'%):</span><span>-'+vn(k.dsc)+' VNĐ</span></div>':'')+
     '<div class="tot" style="align-items:center;border-top:1px solid #c9d3e6;padding-top:4px"><span><b>TỔNG eSIM</b><br><span class="en" style="font-size:9px"><b>eSIM TOTAL</b></span></span><span class="big">'+vn(k.total)+' VNĐ</span></div></div>'+
     '<div style="margin-top:8px"><b>Lưu ý eSIM / eSIM Notes:</b><ul>'+
@@ -755,7 +767,8 @@ function quoteDoc(o){
     '<li>Tốc độ mạng phụ thuộc vào nhà mạng địa phương và vị trí sử dụng;<div class="en">Network speed depends on the local carrier and usage location;</div></li>'+
     '<li>eSIM đã kích hoạt sẽ không được hoàn tiền trong mọi trường hợp;<div class="en">Activated eSIM is non-refundable under any circumstances;</div></li></ul></div>';
     const a=h.indexOf('<div class="sec">1.'),b=h.indexOf('<div style="margin-top:8px"><b>Lưu ý / Note:');
-    h=h.slice(0,a)+sec+h.slice(b);
+    const p2=h.indexOf('<div class="sec">2.'),p3=h.indexOf('<div class="sec">3.'),th=h.indexOf('<div class="thx">');
+    h=h.slice(0,a)+sec+h.slice(p2,p3)+h.slice(th);
   }
   return h;
 }
