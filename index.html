@@ -317,27 +317,29 @@ function newOrderMails(o){
   const c=cust(o.cust),k=calc(o),E=o.product==='esim';
   const ids=(o.devs&&o.devs.length?o.devs:(o.pick||[]));
   const imei=ids.length?ids.map(id=>id+' / IMEI '+dv(id).imei).join('\n  '):'-';
-  const dEn=E?'None (QR code sent by email)':(o.noDel?'Not required (own devices only)':'Required: '+(o.extra||o.qty)+' additional device(s) -> '+o.addr);
-  const dVi=E?'Không (gửi mã QR qua email)':(o.noDel?'Không cần (chỉ dùng thiết bị đang giữ)':'Cần giao: thêm '+(o.extra||o.qty)+' thiết bị -> '+o.addr);
-  const prod=E?'eSIM '+planLabel(o):'Wi-Fi / '+packOf(o)+' per day';
-  const staff={subject:'[Đơn mới / New order] '+o.id+' - '+c.name+(E?' (eSIM)':o.noDel?' (no delivery)':' (delivery)'),
-   body:'Có đơn hàng mới. / A new order has been placed.\n\n'+
-   'Mã đơn / Order no.: '+o.id+'\nKhách hàng / Customer: '+c.name+' (Tax ID '+(MSTS[c.id]||'-')+')\nSản phẩm / Product: '+prod+'\nQuốc gia / Country: '+cvn(o.country).join(' / ')+'\nSố lượng / Quantity: '+o.qty+'\nThời gian / Period: '+o.start+' ~ '+o.end+' ('+k.days+')\n'+
-   (E?'':'Thiết bị chỉ định / Selected devices:\n  '+imei+'\n')+
-   'Giao hàng / Delivery: '+dVi+'\n  '+dEn+'\nChiết khấu / Discount: '+(E?'-':k.dp+'%')+'\nTổng (gồm thuế) / Total (incl. tax): '+vnd(k.total)+'\nSố báo giá / Quote no.: '+o.quote+(o.note?'\nGhi chú / Note: '+o.note:'')+'\n\n'+
-   'Việc cần làm / Next steps:\n1. Kiểm tra và duyệt đơn / Review and approve\n'+(E?'2. Phát hành eSIM và gửi cho khách / Issue the eSIM and send it to the customer\n':'2. '+(o.noDel?'Kích hoạt thiết bị (không cần giao) / Activate the device (no delivery)\n':'Sắp xếp giao hàng và kích hoạt thiết bị / Arrange delivery and activate the device\n'))};
-  const delEn=E?'QR code will be sent by email':(o.noDel?'No delivery (your own devices)':'Deliver '+(o.extra||o.qty)+' additional device(s) to: '+o.addr);
-  const delVi=E?'Mã QR sẽ được gửi qua email':(o.noDel?'Không cần giao (dùng thiết bị của quý khách)':'Giao '+(o.extra||o.qty)+' thiết bị mượn thêm đến: '+o.addr);
   const cp=E?findPlan(o.plan):null;
+  const n=o.extra||o.qty;
+  const L={
+    vi:{h:'TIẾNG VIỆT',
+      prod:E?'eSIM '+cp.vn:'Wi-Fi '+packOf(o)+'/ngày',country:cvn(o.country)[0],
+      del:E?'Mã QR sẽ được gửi qua email':(o.noDel?'Không cần giao (dùng thiết bị của quý khách)':'Giao '+n+' thiết bị mượn thêm đến: '+o.addr),
+      f:['Mã đơn','Khách hàng','Sản phẩm','Quốc gia','Số lượng','Thời gian','Thiết bị đã chọn','Giao hàng','Chiết khấu','Tổng cộng (đã gồm thuế)','Số báo giá','Ghi chú']},
+    en:{h:'ENGLISH',
+      prod:E?'eSIM '+cp.en:'Wi-Fi '+packOf(o)+'/day',country:cvn(o.country)[1],
+      del:E?'QR code will be sent by email':(o.noDel?'No delivery (your own devices)':'Deliver '+n+' additional device(s) to: '+o.addr),
+      f:['Order no.','Customer','Product','Country','Quantity','Period','Selected devices','Delivery','Discount','Total (incl. tax)','Quote no.','Note']}};
+  const block=(g,intro,steps)=>{const l=L[g],f=l.f;
+    return '■■■ '+l.h+' ■■■\n\n'+intro+'\n\n'+
+     f[0]+': '+o.id+'\n'+f[1]+': '+c.name+(g==='vi'?'':'')+'\n'+f[2]+': '+l.prod+'\n'+f[3]+': '+l.country+'\n'+f[4]+': '+o.qty+'\n'+f[5]+': '+o.start+' ~ '+o.end+' ('+k.days+(g==='vi'?' ngày':' days')+')\n'+
+     (E?'':f[6]+':\n  '+imei+'\n')+f[7]+': '+l.del+'\n'+(E||!k.dp?'':f[8]+': '+k.dp+'%\n')+f[9]+': '+vnd(k.total)+'\n'+f[10]+': '+o.quote+(o.note?'\n'+f[11]+': '+o.note:'')+'\n\n'+steps;};
+  const SEP='\n\n────────────────────────\n\n';
+  const sv=E?'1. Kiểm tra và duyệt đơn\n2. Phát hành eSIM và gửi cho khách':'1. Kiểm tra và duyệt đơn\n2. '+(o.noDel?'Kích hoạt thiết bị (không cần giao)':'Sắp xếp giao hàng và kích hoạt thiết bị');
+  const se=E?'1. Review and approve the order\n2. Issue the eSIM and send it to the customer':'1. Review and approve the order\n2. '+(o.noDel?'Activate the device (no delivery)':'Arrange delivery and activate the device');
+  const staff={subject:'[Đơn mới / New order] '+o.id+' - '+c.name+(E?' (eSIM)':o.noDel?' (no delivery)':' (delivery)'),
+   body:block('vi','Có đơn hàng mới.','Việc cần làm:\n'+sv)+SEP+block('en','A new order has been placed.','Next steps:\n'+se)+'\n\nMAYA VIETNAM'};
   const cus={subject:'[MAYA VIETNAM] Đã nhận đơn hàng '+o.id+' / Order '+o.id+' received',
-   body:'Kính gửi '+c.name+',\nMAYA VIETNAM đã nhận được đơn hàng của quý khách. Chúng tôi sẽ xem xét và xác nhận trong thời gian sớm nhất.\n\nDear '+c.name+',\nWe have received your order. We will review and confirm it shortly.\n\n'+
-   '— Thông tin đơn hàng / Order details —\n'+
-   'Mã đơn / Order no.: '+o.id+'\nSản phẩm / Product: '+(E?'eSIM '+cp.vn+' / '+cp.en:'Wi-Fi '+packOf(o)+'/ngày (day)')+'\nQuốc gia / Country: '+cvn(o.country).join(' / ')+'\nSố lượng / Quantity: '+o.qty+'\nThời gian / Period: '+o.start+' ~ '+o.end+' ('+k.days+')\n'+
-   (E?'':'Thiết bị đã chọn / Selected devices:\n  '+imei+'\n')+
-   'Giao hàng / Delivery: '+(E?delVi+' / '+delEn:delVi+'\n  '+delEn)+'\n'+
-   (E||!k.dp?'':'Chiết khấu / Discount: '+k.dp+'%\n')+
-   'Tổng cộng (đã gồm thuế) / Total (incl. tax): '+vnd(k.total)+'\nSố báo giá / Quote no.: '+o.quote+'\n\n'+
-   'Bước tiếp theo / Next steps:\n- Chúng tôi sẽ gửi email xác nhận khi đơn được duyệt. / We will email you once your order is approved.\n- Thanh toán không thực hiện qua email này. / No payment is requested in this email.\n\nMAYA VIETNAM'};
+   body:block('vi','Kính gửi '+c.name+',\nMAYA VIETNAM đã nhận được đơn hàng của quý khách. Chúng tôi sẽ xem xét và xác nhận trong thời gian sớm nhất.','Bước tiếp theo:\n- Chúng tôi sẽ gửi email xác nhận khi đơn được duyệt.\n- Thanh toán không thực hiện qua email này.')+SEP+
+   block('en','Dear '+c.name+',\nWe have received your order. We will review and confirm it shortly.','Next steps:\n- We will email you once your order is approved.\n- No payment is requested in this email.')+'\n\nMAYA VIETNAM'};
   return {staff,cus};
 }
 /* ---- 注文の自動連携(メール送信 + スプレッドシート反映) ----
@@ -349,7 +351,7 @@ function hookBody(o,type){
   return {type,token:ORDER_HOOK.token,custId:o.cust,raw:JSON.stringify(o),devIds:(o.devs||[]).join(','),staffSubject:M&&M.staff.subject,staffBody:M&&M.staff.body,custSubject:M&&M.cus.subject,custBody:M&&M.cus.body,orderId:o.id,status:o.status,statusLabel:ST[o.status].label,created:o.created,customer:c.name,taxId:MSTS[c.id]||'',
    customerEmail:o.email||c.email,product:E?'eSIM':'Wi-Fi',plan:E?findPlan(o.plan).en:packOf(o)+'/day',country:cen(o.country),qty:o.qty,start:o.start,end:o.end,days:k.days,
    discountPct:E?0:k.dp,subtotal:Math.round(k.sub),discountAmt:Math.round(k.dsc||0),vat:Math.round(k.vat),total:Math.round(k.total),
-   delivery:E?'-':(o.noDel?'不要(自社保有端末)':'必要'),address:o.addr||'',note:o.note||'',quote:o.quote,devices:imeiList(o.devs&&o.devs.length?o.devs:(o.pick||[])),activated:o.product==='esim'?'-':(o.activated?'済':'未')};
+   delivery:E?'-':(o.noDel?'Not required / Không cần':'Required / Cần giao'),address:o.addr||'',note:o.note||'',quote:o.quote,devices:imeiList(o.devs&&o.devs.length?o.devs:(o.pick||[])),activated:o.product==='esim'?'-':(o.activated?'Done':'Pending')};
 }
 function sync(type,o){
   if(!ORDER_HOOK.url)return;
@@ -418,7 +420,7 @@ async function pull(){
     const j=await r.json();if(!j.ok)return;
     const m=new Map(DB.orders.map(o=>[o.id,o]));
     j.rows.forEach(row=>{let o;try{o=JSON.parse(row.raw);}catch(_){return;}
-      if(STL[row.status])o.status=row.status;o.activated=row.activated==='済';if(row.devs&&row.devs.length)o.devs=row.devs;m.set(o.id,o);});
+      if(STL[row.status])o.status=row.status;o.activated=(row.activated==='Done'||row.activated==='済');if(row.devs&&row.devs.length)o.devs=row.devs;m.set(o.id,o);});
     DB.orders=[...m.values()];
     resetDevices();
     DB.orders.forEach(o=>{if(o.product==='esim'||!o.devs||!o.devs.length)return;const st={delivery:'renting',using:'renting',onsite:'onsite'}[o.status];if(st)o.devs.forEach(id=>{const d=dv(id);if(d){d.state=st;d.order=o.id;}});});
