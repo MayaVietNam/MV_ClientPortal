@@ -373,7 +373,7 @@ const A={
   filter(id){S.filter=id;},
   quote(id){S.modal={type:'quote',id};},
   close(){S.modal=null;},
-  submit(){
+  submit(go){
     const E=form.product==='esim',err=[];
     const HLD=!E&&isHolder(S.cust),Q=HLD?form.sel.length+(+form.extra||0):form.qty;
     if(!(Q>=1))err.push(HLD?T('Select at least one of your devices or add devices to borrow','Hãy chọn ít nhất một thiết bị của bạn hoặc thêm thiết bị cần mượn'):T('Quantity must be 1 or more','Số lượng phải từ 1 trở lên'));
@@ -381,6 +381,8 @@ const A={
     if(!/^\S+@\S+\.\S+$/.test(form.email))err.push(T('Please enter a valid email address','Vui lòng nhập email hợp lệ'));
     if(!E){if(!form.end||form.end<form.start)err.push(T('End date must be on or after the start date','Ngày kết thúc phải sau hoặc bằng ngày bắt đầu'));if(!form.addr.trim()&&(!HLD||(+form.extra||0)>0))err.push(T('Please enter a delivery address','Vui lòng nhập địa chỉ giao hàng'));}
     if(err.length){toast(err[0]);return;}
+    if(go!=='go'){S.modal={type:'confirmOrder'};return;}
+    S.modal=null;
     seq++;
     const id=ORDER_HOOK.url?'MV'+TODAY.slice(2).replace(/-/g,'')+'-'+String(Math.floor(Math.random()*9000)+1000):'MYVN-'+String(seq).padStart(4,'0');
     const base={id,cust:S.cust,country:form.country,pack:E?undefined:form.pack,qty:Q,start:form.start,status:'pending',devs:[],created:TODAY,quote:qno(),note:form.note.trim()};
@@ -400,6 +402,8 @@ const A={
     mail(cust(o.cust).email,'【ご注文確定】'+id,cust(o.cust).name+' 様\nご注文を確定しました。\n'+(need?'お届け予定日: '+o.start+'\n追加でお届けする台数: '+need+'台(貴社保有端末 '+own.length+'台は配送不要)':'貴社保有の端末をご利用ください(配送はありません)。')+'\n台数: '+o.qty+'台\n見積番号: '+o.quote);
     toast('承認しました。確定メールを顧客へ送信(試作では下の「メール」に記録)');
   },
+  cancel(id){const o=ord(id);if(o&&o.status==='pending')S.modal={type:'cancelOrder',id};},
+  cancelGo(id){const o=ord(id);S.modal=null;if(!o||o.status!=='pending'){toast(T('This order can no longer be cancelled here. Please contact us.','Đơn này không thể hủy tại đây. Vui lòng liên hệ chúng tôi.'));return;}o.status='cancelled';o.note=(o.note?o.note+' ':'')+'[Cancelled by customer]';sync('status',o);toast(T('Order cancelled.','Đã hủy đơn hàng.'));},
   reject(id){ord(id).status='cancelled';mail(cust(ord(id).cust).email,'【ご注文について】'+id,'申し訳ありませんが、ご注文をお受けできませんでした。');},
   start(id){ord(id).status='using';},
   activate(id){const o=ord(id);o.activated=true;mail(cust(o.cust).email,'【端末を有効化しました】'+id,cust(o.cust).name+' 様\n以下の端末の利用を有効化しました。\n'+imeiList(o.devs)+'\n利用期間: '+o.start+' 〜 '+o.end);toast('端末を有効化しました。顧客へ通知メールを送信(試作では「メール」に記録)');},
@@ -570,7 +574,7 @@ function portal(){
       let idx=ES?{pending:0,issued:1,cancelled:-1}[o.status]:{pending:0,delivery:1,using:2,onsite:3,returned:3,cancelled:-1}[o.status];
       if(!ES&&o.noDel){steps.splice(1,1);if(idx>=2)idx--;}
       return '<div class="card"><div class="row" style="align-items:center"><div style="flex:2 1 220px"><b>'+o.id+'</b> '+pill(o.status,o)+'<div class="muted small">'+(ES?'eSIM '+pname(findPlan(o.plan)):'Wi-Fi')+' / '+esc(cname(o.country))+' / '+o.qty+' × '+(ES?'eSIM':T('device','thiết bị'))+' / '+o.start+' ~ '+o.end+(ES||!k.dp?'':' ('+T('discount','chiết khấu')+' '+k.dp+'%)')+'</div>'+(ES?'':devLineC(o))+'</div>'+
-      '<div style="flex:1 1 140px;text-align:right"><b>'+vnd(k.total)+'</b><div class="muted small">'+T('incl. tax','đã gồm thuế')+'</div></div><div style="flex:0 0 auto">'+btn('quote',o.id,T('View quotation','Xem báo giá'))+'</div></div>'+
+      '<div style="flex:1 1 140px;text-align:right"><b>'+vnd(k.total)+'</b><div class="muted small">'+T('incl. tax','đã gồm thuế')+'</div></div><div style="flex:0 0 auto">'+btn('quote',o.id,T('View quotation','Xem báo giá'))+(o.status==='pending'?' '+btn('cancel',o.id,T('Cancel order','Hủy đơn'),'bad'):'')+'</div></div>'+
       (idx<0?'':'<div class="tl">'+steps.map((s,i)=>'<div class="'+(i<=idx?'done ':'')+(i===idx?'cur st-'+o.status+(o.noDel?' fin':''):'')+'">'+s[1]+'</div>').join('')+'</div>')+'</div>';
     }).join('')||'<div class="card muted">'+T('No orders yet.','Chưa có đơn hàng nào.')+'</div>')+'</div>';
   }
@@ -674,8 +678,18 @@ function vMail(){
   return '<div class="stack"><p class="muted small" style="margin:0">本番では実際にメールを送ります。ここでは送るはずだった内容を記録します。</p>'+
   (DB.mails.map(m=>'<div class="card stack"><div class="small muted">'+m.t+' → '+esc(m.to)+'</div><b>'+esc(m.subject)+'</b><div class="mail">'+esc(m.body)+'</div></div>').join('')||'<div class="card muted">まだメールはありません。顧客ポータルから注文するか、承認すると記録されます。</div>')+'</div>';
 }
+function confirmHtml(){
+  const E=form.product==='esim',HLD=!E&&isHolder(S.cust),Q=HLD?form.sel.length+(+form.extra||0):form.qty;
+  const row=(a,b)=>'<tr><td class="muted" style="padding:4px 12px 4px 0">'+a+'</td><td><b>'+esc(String(b))+'</b></td></tr>';
+  const rows=row(T('Product','Sản phẩm'),E?'eSIM '+pname(findPlan(form.plan)):'Wi-Fi '+form.pack+(T('/day','/ngày')))+row(T('Country','Quốc gia'),cname(form.country))+row(T('Quantity','Số lượng'),Q)+row(T('Start','Bắt đầu'),form.start)+(E?'':row(T('End','Kết thúc'),form.end))+(E||(HLD&&!(+form.extra>0))?'':row(T('Delivery address','Địa chỉ giao hàng'),form.addr))+(HLD&&!E?row(T('Your devices','Thiết bị của bạn'),form.sel.join(', ')||'-'):'')+row('Email',form.email);
+  return '<div class="modal-bg" data-a="close"><div class="modal" data-stop role="dialog" aria-label="confirm"><h2>'+T('Place this order?','Xác nhận đặt đơn này?')+'</h2><p class="muted small" style="margin:6px 0 10px">'+T('Please check the details below. You can cancel the order later while it is still pending approval.','Vui lòng kiểm tra thông tin bên dưới. Bạn có thể hủy đơn sau đó khi đơn còn đang chờ duyệt.')+'</p><table>'+rows+'</table><div class="acts" style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end"><button data-a="close">'+T('Go back','Quay lại')+'</button><button class="pri" data-a="submit" data-id="go">'+T('Confirm order','Xác nhận đặt hàng')+'</button></div></div></div>';
+}
+function cancelHtml(){const o=ord(S.modal.id);
+  return '<div class="modal-bg" data-a="close"><div class="modal" data-stop role="dialog" aria-label="cancel"><h2>'+T('Cancel this order?','Hủy đơn hàng này?')+'</h2><p style="margin:10px 0"><b>'+esc(o.id)+'</b><br><span class="muted small">'+T('This cannot be undone. The order will be cancelled and our team will be notified.','Không thể hoàn tác. Đơn sẽ bị hủy và đội ngũ của chúng tôi sẽ được thông báo.')+'</span></p><div class="acts" style="display:flex;gap:10px;justify-content:flex-end"><button data-a="close">'+T('Keep order','Giữ đơn')+'</button><button class="bad" data-a="cancelGo" data-id="'+esc(o.id)+'">'+T('Yes, cancel order','Có, hủy đơn')+'</button></div></div></div>';}
 function modal(){
   if(!S.modal)return '';
+  if(S.modal.type==='confirmOrder')return confirmHtml();
+  if(S.modal.type==='cancelOrder')return cancelHtml();
   if(S.modal.type==='pass')return '<div class="modal-bg" data-a="close"><div class="modal" data-stop role="dialog" aria-label="新しいパスワード"><h2>新しいパスワードを発行しました</h2><p class="mono" style="margin:14px 0">ID: '+esc(S.modal.id)+'<br>パスワード: '+esc(S.modal.pass)+'</p><p class="muted small">この画面を閉じると再表示できません。お客様には安全な方法でお伝えください。</p><div class="acts"><button class="pri" data-a="close">閉じる</button></div></div></div>';
   const o=ord(S.modal.id);
   return '<div class="modal-bg" data-a="close"><div class="modal wide" data-stop role="dialog" aria-label="'+tj('見積書','Quotation','Báo giá')+'"><div class="acts"><button class="pri" data-a="xlsx">'+tj('Excelで書き出す','Export Excel','Xuất Excel')+'</button><button class="pri" data-a="pdf">'+tj('PDFで書き出す','Export PDF','Xuất PDF')+'</button><button data-a="close">'+tj('閉じる','Close','Đóng')+'</button></div><div class="paperwrap">'+quoteDoc(o)+'</div><p class="muted small" style="margin:0">'+tj('発行時点の単価と割引を記録します。後で価格表が変わっても、この見積の金額は変わりません。','The unit price and discount are recorded when issued. Later price list changes do not affect this quotation.','Đơn giá và chiết khấu được ghi nhận tại thời điểm phát hành. Thay đổi bảng giá sau này không ảnh hưởng báo giá này.')+'</p></div></div>';
