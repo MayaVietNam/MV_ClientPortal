@@ -309,14 +309,16 @@ const heldIdle=cid=>{const pk=picked();return DB.devices.filter(d=>d.holder===ci
 const isHolder=cid=>DB.devices.some(d=>d.holder===cid);
 const covered=o=>o.product!=='esim'&&!!o.noDel;
 const wq=()=>(form.product==='wifi'&&isHolder(S.cust))?form.sel.length+(+form.extra||0):form.qty;
-function newBlock(){return {country:'JP',pack:'5GB',start:day(3),end:day(7),sel:[],users:{},extra:0,ins:'none',note:'',addr:'',rname:'',rphone:'',qty:1};}
+function newBlock(){return {country:'JP',pack:'5GB',start:day(3),end:day(7),sel:[],users:{},extra:0,ins:'none',note:'',addr:'',rname:'',rphone:'',qty:1,legs:[]};}
 const bq=b=>isHolder(S.cust)?b.sel.length+(+b.extra||0):(+b.qty||0);
 const needDel=b=>!isHolder(S.cust)||(+b.extra||0)>0;
-const bObj=b=>({cust:S.cust,country:b.country,pack:b.pack,qty:bq(b),start:b.start,end:b.end,product:'wifi',ins:b.ins});
+const bLegs=b=>b.legs.length?[{country:b.country,pack:b.pack,start:b.start,end:b.end}].concat(b.legs.map(l=>({country:l.country,pack:l.pack,start:l.start,end:l.end}))):null;
+const bObj=b=>{const o={cust:S.cust,country:b.country,pack:b.pack,qty:bq(b),start:b.start,end:b.end,product:'wifi',ins:b.ins},L=bLegs(b);if(L&&!legsErr(L)){const sp=legsSpan(L);o.legs=L;o.start=sp.start;o.end=sp.end;}return o;};
 function bErr(b){
   if(!(bq(b)>=1))return isHolder(S.cust)?T('Select at least one of your devices or add devices to borrow','Hãy chọn ít nhất một thiết bị của bạn hoặc thêm thiết bị cần mượn'):T('Quantity must be 1 or more','Số lượng phải từ 1 trở lên');
   if(!b.start||b.start<TODAY)return T('Start date must be today or later','Ngày bắt đầu phải từ hôm nay trở đi');
   if(!b.end||b.end<b.start)return T('End date must be on or after the start date','Ngày kết thúc phải sau hoặc bằng ngày bắt đầu');
+  if(b.legs.length){const le=legsErr(bLegs(b));if(le)return le;}
   if(needDel(b)){
     if(!b.addr.trim())return T('Please enter a delivery address','Vui lòng nhập địa chỉ giao hàng');
     if(!b.rname.trim())return T('Please enter the recipient name','Vui lòng nhập tên người nhận');
@@ -420,6 +422,8 @@ const A={
   addLeg(){const L=form.legs.length?form.legs[form.legs.length-1]:{end:form.end,country:form.country};const c=(CT.map(r=>r[0]).find(x=>x!==L.country)||'TH'),a=availPacks(c);form.legs.push({country:c,pack:defPack(c),start:L.end,end:add(L.end,2)});},
   delLeg(id){form.legs.splice(+id,1);},
   addBlock(){if(form.blocks.length>=10){toast(T('Up to 10 orders at a time','Tối đa 10 đơn mỗi lần'));return;}const L=form.blocks[form.blocks.length-1],b=newBlock();if(L){b.addr=L.addr;b.rname=L.rname;b.rphone=L.rphone;}form.blocks.push(b);},
+  addBLeg(id){const b=form.blocks[+id];if(!b)return;const L=b.legs.length?b.legs[b.legs.length-1]:b;const c=CT.map(r=>r[0]).find(x=>x!==L.country)||'TH';b.legs.push({country:c,pack:defPack(c),start:L.end,end:add(L.end,2)});},
+  delBLeg(id){const [i,j]=String(id).split(':');const b=form.blocks[+i];if(b)b.legs.splice(+j,1);},
   delBlock(id){if(form.blocks.length>1)form.blocks.splice(+id,1);},
   hfClear(){S.hf={prod:'all',st:'all',q:'',d1:'',d2:''};},
   tab(id){S.tab=id;if(id==='history'||id==='account')pull();},
@@ -448,6 +452,7 @@ const A={
       }else{
         const Q=bq(b),dl=needDel(b);
         o={id,cust:S.cust,country:b.country,pack:b.pack,qty:Q,start:b.start,status:'pending',devs:[],created:TODAY,createdAt:nowStamp(),quote:qno(),note:b.note.trim(),product:'wifi',email:form.email.trim(),end:b.end,addr:b.addr.trim()||'(自社保有端末を使用)',rname:dl?b.rname.trim():'',rphone:dl?b.rphone.trim():'',noDel:HLD&&!dl,pick:HLD?b.sel.slice():[],ins:b.ins,users:HLD?Object.fromEntries(b.sel.filter(x=>uname(b.users,x)).map(x=>[x,uname(b.users,x)])):{},extra:HLD?(+b.extra||0):Q,activated:false};
+        const L=bLegs(b);if(L){const sp=legsSpan(L);o.legs=L;o.start=sp.start;o.end=sp.end;}
       }
       DB.orders.push(o);sync('order',o);
       const c=cust(S.cust),M=newOrderMails(o);mail('社内(STAFF_MAILS)',M.staff.subject,M.staff.body);mail(o.email||c.email,M.cus.subject,M.cus.body);
@@ -512,6 +517,7 @@ document.addEventListener('input',e=>{
   if(el.dataset.hd2!==undefined){S.hf.d2=el.value;render();return;}
   if(el.dataset.hp!==undefined){S.hf.prod=el.value;render();return;}
   if(el.dataset.hs!==undefined){S.hf.st=el.value;render();return;}
+  if(el.dataset.bl!==undefined){const l=(form.blocks[+el.dataset.b]||{legs:[]}).legs[+el.dataset.bl],f=el.dataset.bf;if(!l)return;l[f]=el.value;if(f==='country'){if(!availPacks(l.country).includes(l.pack))l.pack=defPack(l.country);render();return;}est();return;}
   if(el.dataset.bf!==undefined){const b=form.blocks[+el.dataset.b];if(!b)return;const f=el.dataset.bf;
     if(f==='sel'){const id=el.dataset.bid;b.sel=el.checked?b.sel.concat(id):b.sel.filter(x=>x!==id);est();render();return;}
     if(f==='user'){b.users[el.dataset.bid]=el.value;return;}
@@ -591,8 +597,8 @@ function estW(el){
   const one=(b,i)=>{
     const q=bq(b);
     if(!b.start||!(q>=1)||b.end<b.start)return {ok:false,html:'<span class="muted">'+T('Enter dates and quantity to see an estimate','Nhập ngày và số lượng để xem giá tạm tính')+'</span>'};
-    const o=bObj(b),k=calc(o);
-    const dl='<dl>'+(k.monthly?'<dt>'+T('Monthly price (per device, per 30 days, excl. VAT)','Đơn giá tháng (mỗi thiết bị/30 ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days / 30-day blocks','Số ngày / số kỳ 30 ngày')+'</dt><dd>'+k.days+' / '+k.blocks+'</dd>':'<dt>'+T('Unit price (per device, per day, excl. VAT)','Đơn giá (mỗi thiết bị/ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days','Số ngày')+'</dt><dd>'+k.days+'</dd>')+
+    const o=bObj(b);if(b.legs.length&&!o.legs)return {ok:false,html:'<span class="muted">'+legsErr(bLegs(b))+'</span>'};const k=calc(o);
+    const dl='<dl>'+(k.legs?k.legs.map((l,i)=>'<dt>'+(i+1)+'. '+esc(cname(l.country))+' '+packLblT(l.pack)+'<br><span class="muted small">'+mdr(l.start)+'–'+mdr(l.end)+'</span></dt><dd>'+(l.monthly?l.blocks+' × '+vnd(l.rate):l.days+' × '+vnd(l.rate))+'</dd>').join('')+'<dt>'+T('Days (total)','Tổng số ngày')+'</dt><dd>'+k.days+'</dd>':(k.monthly?'<dt>'+T('Monthly price (per device, per 30 days, excl. VAT)','Đơn giá tháng (mỗi thiết bị/30 ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days / 30-day blocks','Số ngày / số kỳ 30 ngày')+'</dt><dd>'+k.days+' / '+k.blocks+'</dd>':'<dt>'+T('Unit price (per device, per day, excl. VAT)','Đơn giá (mỗi thiết bị/ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days','Số ngày')+'</dt><dd>'+k.days+'</dd>'))+
       '<dt>'+T('Devices','Số thiết bị')+'</dt><dd>'+q+'</dd><dt>'+T('Subtotal','Tạm tính')+'</dt><dd>'+vnd(k.sub)+'</dd><dt>'+T('Your discount ','Chiết khấu của bạn ')+k.dp+'%</dt><dd>-'+vnd(k.dsc)+'</dd>'+(k.ins?'<dt>'+T('Insurance ','Bảo hiểm ')+'('+(o.ins==='day'?T('per day','theo ngày'):T('per month','theo tháng'))+')</dt><dd>'+vnd(k.ins)+'</dd>':'')+'<dt>VAT 10%</dt><dd>'+vnd(k.vat)+'</dd><dt class="tot">'+T('Total (incl. tax)','Tổng cộng (đã gồm thuế)')+'</dt><dd class="tot">'+vnd(k.total)+'</dd></dl>';
     return {ok:true,total:k.total,html:dl};
   };
@@ -622,6 +628,16 @@ function legsUI(){
     lab(T('End date','Ngày kết thúc'),i,'end','<input id="lg-'+i+'-end" type="date" data-lg="'+i+'" data-lf="end" value="'+l.end+'">')+'</div>'+btn('delLeg',i,T('Remove this country','Xóa quốc gia này'),'bad')+'</div>').join('');
   return rows+'<div>'+btn('addLeg','x',T('+ Add another country','+ Thêm quốc gia'))+(form.legs.length?'<p class="muted small" style="margin:6px 0 0">'+T('Days when two countries overlap are charged at the higher daily rate.','Ngày trùng nhau giữa hai quốc gia được tính theo mức giá cao hơn.')+'</p>':'')+'</div>';
 }
+function blegsUI(b,i){
+  const lab=(t,j,f,h)=>'<div><label for="b'+i+'-l'+j+'-'+f+'">'+t+'</label>'+h+'</div>';
+  const at=(j,f)=>'id="b'+i+'-l'+j+'-'+f+'" data-b="'+i+'" data-bl="'+j+'" data-bf="'+f+'"';
+  const rows=b.legs.map((l,j)=>'<div class="card stack" style="padding:12px;background:var(--card,#fff)"><b>'+T('Country '+(j+2),'Quốc gia '+(j+2))+'</b><div class="row">'+
+    lab(T('Destination','Quốc gia sử dụng'),j,'country','<select '+at(j,'country')+'>'+CT.map(r=>r[0]).map(c=>'<option value="'+c+'"'+(l.country===c?' selected':'')+'>'+esc(cname(c))+'</option>').join('')+'</select>')+
+    lab(T('Package','Gói cước'),j,'pack','<select '+at(j,'pack')+'>'+availPacks(l.country).map(k=>'<option value="'+k+'"'+(l.pack===k?' selected':'')+'>'+packLblT(k)+'  '+vnd(packPrice(l.country,k))+'</option>').join('')+'</select>')+'</div><div class="row">'+
+    lab(T('Start date','Ngày bắt đầu'),j,'start','<input type="date" '+at(j,'start')+' value="'+l.start+'">')+
+    lab(T('End date','Ngày kết thúc'),j,'end','<input type="date" '+at(j,'end')+' value="'+l.end+'">')+'</div>'+btn('delBLeg',i+':'+j,T('Remove this country','Xóa quốc gia này'),'bad')+'</div>').join('');
+  return rows+'<div>'+btn('addBLeg',i,T('+ Add another country to this order','+ Thêm quốc gia vào đơn này'))+(b.legs.length?'<p class="muted small" style="margin:6px 0 0">'+T('Days when two countries overlap are charged at the higher daily rate.','Ngày trùng nhau giữa hai quốc gia được tính theo mức giá cao hơn.')+'</p>':'')+'</div>';
+}
 function blocksUI(){
   const hold=DB.devices.filter(d=>d.holder===S.cust),HLD=hold.length>0,idleL=heldIdle(S.cust),n=form.blocks.length;
   form.blocks.forEach(b=>{b.sel=b.sel.filter(id=>idleL.some(d=>d.id===id));});
@@ -642,7 +658,7 @@ function blocksUI(){
       stp('1',T('Devices','Thiết bị'))+dev+
       stp('2',T('Destination and period','Quốc gia và thời gian sử dụng'))+
       '<div class="row">'+lab(T('Destination','Quốc gia sử dụng'),i,'country','<select id="b'+i+'-country" data-b="'+i+'" data-bf="country">'+CT.map(r=>r[0]).map(c=>'<option value="'+c+'"'+(b.country===c?' selected':'')+'>'+esc(cname(c))+'</option>').join('')+'</select>')+lab(T('Package','Gói cước'),i,'pack','<select id="b'+i+'-pack" data-b="'+i+'" data-bf="pack">'+availPacks(b.country).map(k=>'<option value="'+k+'"'+(b.pack===k?' selected':'')+'>'+packLblT(k)+'  '+vnd(packPrice(b.country,k))+'</option>').join('')+'</select>')+'</div>'+
-      '<div class="row">'+lab(T('Start date','Ngày bắt đầu'),i,'start',inp(i,'start','date',b.start))+lab(T('End date','Ngày kết thúc'),i,'end',inp(i,'end','date',b.end))+'</div>'+
+      '<div class="row">'+lab(T('Start date','Ngày bắt đầu'),i,'start',inp(i,'start','date',b.start))+lab(T('End date','Ngày kết thúc'),i,'end',inp(i,'end','date',b.end))+'</div>'+blegsUI(b,i)+
       stp('3',T('Insurance (optional)','Bảo hiểm (tùy chọn)'))+'<div><select id="b'+i+'-ins" data-b="'+i+'" data-bf="ins" aria-label="'+T('Insurance','Bảo hiểm')+'"><option value="none"'+(b.ins==='none'?' selected':'')+'>'+T('No insurance','Không mua bảo hiểm')+'</option><option value="day"'+(b.ins==='day'?' selected':'')+'>'+T('Per day: 30,000 VND / device / day','Theo ngày: 30.000 VNĐ / thiết bị / ngày')+'</option><option value="month"'+(b.ins==='month'?' selected':'')+'>'+T('Per month: 150,000 VND / device / month','Theo tháng: 150.000 VNĐ / thiết bị / tháng')+'</option></select></div>'+
       stp('4',T('Delivery and notes','Giao hàng và ghi chú'))+delivery+
       '<div><label for="b'+i+'-note">'+T('Notes','Ghi chú')+'</label><textarea id="b'+i+'-note" rows="2" data-b="'+i+'" data-bf="note" placeholder="Budget Code: ">'+esc(b.note)+'</textarea></div></div>';
@@ -832,7 +848,7 @@ function confirmHtml(){
     rows=form.blocks.map((b,i)=>{
       const dl=needDel(b),k=calc(bObj(b));
       return '<tr><td colspan="2" style="padding:'+(i?'12':'0')+'px 0 4px"><b>'+T('Order ','Đơn ')+(i+1)+'</b></td></tr>'+
-        row(T('Product','Sản phẩm'),'Wi-Fi '+packLblT(b.pack)+(b.ins!=='none'?' + '+T('insurance','bảo hiểm'):''))+row(T('Country','Quốc gia'),cname(b.country))+row(T('Quantity','Số lượng'),bq(b))+row(T('Period','Thời gian'),b.start+' ~ '+b.end)+
+        row(T('Product','Sản phẩm'),'Wi-Fi '+packLblT(b.pack)+(b.ins!=='none'?' + '+T('insurance','bảo hiểm'):''))+(b.legs.length?bLegs(b).map((l,j)=>row(T('Country','Quốc gia')+' '+(j+1),cname(l.country)+' '+packLblT(l.pack)+' · '+l.start+' ~ '+l.end)).join('')+row(T('Quantity','Số lượng'),bq(b)):row(T('Country','Quốc gia'),cname(b.country))+row(T('Quantity','Số lượng'),bq(b))+row(T('Period','Thời gian'),b.start+' ~ '+b.end))+
         (HLD?row(T('Your devices','Thiết bị của bạn'),b.sel.map(id=>id+(uname(b.users,id)?' ('+uname(b.users,id)+')':'')).join(', ')||'-'):'')+
         (dl?row(T('Delivery address','Địa chỉ giao hàng'),b.addr)+row(T('Recipient','Người nhận'),b.rname+' / '+b.rphone):'')+
         (b.note.trim()?row(T('Notes','Ghi chú'),b.note.trim()):'')+row(T('Estimate (incl. tax)','Tạm tính (đã gồm thuế)'),vnd(k.total));
