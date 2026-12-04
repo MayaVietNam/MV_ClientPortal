@@ -293,7 +293,7 @@ mk('MYVN-0006','akebono','TH',3,-1,5,'issued',[]);Object.assign(DB.orders[DB.ord
 seq=6;
 
 const S={role:null,cust:null,tab:null,modal:null,toast:'',filter:'all',q:'',hf:{prod:'all',st:'all',q:'',d1:'',d2:''},err:'',uid:''};
-const form={product:'wifi',etype:'d',plan:'TH|d|2GB/day',email:'',country:'JP',pack:'5GB',qty:2,sel:[],users:{},legs:[],ins:'none',rname:'',rphone:'',extra:0,start:day(3),end:day(7),addr:'',note:''};
+const form={product:'wifi',etype:'d',plan:'TH|d|2GB/day',email:'',country:'JP',pack:'5GB',qty:2,sel:[],users:{},legs:[],ins:'none',rname:'',rphone:'',extra:0,start:day(3),end:day(7),addr:'',note:'',blocks:[newBlock()]};
 S.lang=(()=>{try{return localStorage.getItem('mv_lang')==='en'?'en':'vi';}catch(_){return 'vi';}})();
 const T=(en,vi)=>S.lang==='vi'?vi:en;
 const cname=c=>{const x=CTM[c];return x?(S.lang==='vi'?x.vn:x.en):c;};
@@ -309,6 +309,21 @@ const heldIdle=cid=>{const pk=picked();return DB.devices.filter(d=>d.holder===ci
 const isHolder=cid=>DB.devices.some(d=>d.holder===cid);
 const covered=o=>o.product!=='esim'&&!!o.noDel;
 const wq=()=>(form.product==='wifi'&&isHolder(S.cust))?form.sel.length+(+form.extra||0):form.qty;
+function newBlock(){return {country:'JP',pack:'5GB',start:day(3),end:day(7),sel:[],users:{},extra:0,ins:'none',note:'',addr:'',rname:'',rphone:'',qty:1};}
+const bq=b=>isHolder(S.cust)?b.sel.length+(+b.extra||0):(+b.qty||0);
+const needDel=b=>!isHolder(S.cust)||(+b.extra||0)>0;
+const bObj=b=>({cust:S.cust,country:b.country,pack:b.pack,qty:bq(b),start:b.start,end:b.end,product:'wifi',ins:b.ins});
+function bErr(b){
+  if(!(bq(b)>=1))return isHolder(S.cust)?T('Select at least one of your devices or add devices to borrow','Hãy chọn ít nhất một thiết bị của bạn hoặc thêm thiết bị cần mượn'):T('Quantity must be 1 or more','Số lượng phải từ 1 trở lên');
+  if(!b.start||b.start<TODAY)return T('Start date must be today or later','Ngày bắt đầu phải từ hôm nay trở đi');
+  if(!b.end||b.end<b.start)return T('End date must be on or after the start date','Ngày kết thúc phải sau hoặc bằng ngày bắt đầu');
+  if(needDel(b)){
+    if(!b.addr.trim())return T('Please enter a delivery address','Vui lòng nhập địa chỉ giao hàng');
+    if(!b.rname.trim())return T('Please enter the recipient name','Vui lòng nhập tên người nhận');
+    if(b.rphone.replace(/\D/g,'').length<8)return T('Please enter a valid recipient phone number','Vui lòng nhập số điện thoại người nhận hợp lệ');
+  }
+  return '';
+}
 const dv=id=>DB.devices.find(x=>x.id===id);
 const legsOf=o=>(o.legs&&o.legs.length>1)?o.legs:[{country:o.country,pack:packOf(o),start:o.start,end:o.end}];
 const mdr=d=>String(d).slice(5).replace('-','/');
@@ -404,6 +419,8 @@ const A={
   logout(){S.role=null;S.cust=null;S.modal=null;},
   addLeg(){const L=form.legs.length?form.legs[form.legs.length-1]:{end:form.end,country:form.country};const c=(CT.map(r=>r[0]).find(x=>x!==L.country)||'TH'),a=availPacks(c);form.legs.push({country:c,pack:defPack(c),start:L.end,end:add(L.end,2)});},
   delLeg(id){form.legs.splice(+id,1);},
+  addBlock(){if(form.blocks.length>=10){toast(T('Up to 10 orders at a time','Tối đa 10 đơn mỗi lần'));return;}const L=form.blocks[form.blocks.length-1],b=newBlock();if(L){b.addr=L.addr;b.rname=L.rname;b.rphone=L.rphone;}form.blocks.push(b);},
+  delBlock(id){if(form.blocks.length>1)form.blocks.splice(+id,1);},
   hfClear(){S.hf={prod:'all',st:'all',q:'',d1:'',d2:''};},
   tab(id){S.tab=id;if(id==='history'||id==='account')pull();},
   filter(id){S.filter=id;},
@@ -411,24 +428,33 @@ const A={
   close(){S.modal=null;},
   submit(go){
     const E=form.product==='esim',err=[];
-    const HLD=!E&&isHolder(S.cust),Q=HLD?form.sel.length+(+form.extra||0):form.qty;
-    if(!(Q>=1))err.push(HLD?T('Select at least one of your devices or add devices to borrow','Hãy chọn ít nhất một thiết bị của bạn hoặc thêm thiết bị cần mượn'):T('Quantity must be 1 or more','Số lượng phải từ 1 trở lên'));
-    if(!form.start||form.start<TODAY)err.push(T('Start date must be today or later','Ngày bắt đầu phải từ hôm nay trở đi'));
+    if(E){
+      if(!(form.qty>=1))err.push(T('Quantity must be 1 or more','Số lượng phải từ 1 trở lên'));
+      if(!form.start||form.start<TODAY)err.push(T('Start date must be today or later','Ngày bắt đầu phải từ hôm nay trở đi'));
+    }else{
+      form.blocks.forEach((b,i)=>{const m=bErr(b);if(m)err.push((form.blocks.length>1?T('Order ','Đơn ')+(i+1)+': ':'')+m);});
+    }
     if(!/^\S+@\S+\.\S+$/.test(form.email))err.push(T('Please enter a valid email address','Vui lòng nhập email hợp lệ'));
-    if(!E){if(!form.end||form.end<form.start)err.push(T('End date must be on or after the start date','Ngày kết thúc phải sau hoặc bằng ngày bắt đầu'));if(!HLD||(+form.extra||0)>0){if(!form.addr.trim())err.push(T('Please enter a delivery address','Vui lòng nhập địa chỉ giao hàng'));else if(!form.rname.trim())err.push(T('Please enter the recipient name','Vui lòng nhập tên người nhận'));else if(form.rphone.replace(/\D/g,'').length<8)err.push(T('Please enter a valid recipient phone number','Vui lòng nhập số điện thoại người nhận hợp lệ'));}}
-    if(!E&&form.legs.length){const le=legsErr(buildLegs());if(le)err.push(le);}
     if(err.length){toast(err[0]);return;}
     if(go!=='go'){S.modal={type:'confirmOrder'};return;}
     S.modal=null;
-    seq++;
-    const id=ORDER_HOOK.url?'MV'+TODAY.slice(2).replace(/-/g,'')+'-'+String(Math.floor(Math.random()*9000)+1000):'MYVN-'+String(seq).padStart(4,'0');
-    const base={id,cust:S.cust,country:form.country,pack:E?undefined:form.pack,qty:Q,start:form.start,status:'pending',devs:[],created:TODAY,createdAt:nowStamp(),quote:qno(),note:form.note.trim()};
-    const o=E?Object.assign(base,{product:'esim',plan:form.plan,end:add(form.start,findPlan(form.plan).days-1),email:form.email.trim(),addr:''}):Object.assign(base,{product:'wifi',email:form.email.trim(),end:form.end,addr:form.addr.trim()||'(自社保有端末を使用)',rname:(!HLD||(+form.extra||0)>0)?form.rname.trim():'',rphone:(!HLD||(+form.extra||0)>0)?form.rphone.trim():'',noDel:HLD&&!(+form.extra>0),pick:HLD?form.sel.slice():[],ins:form.ins,users:HLD?Object.fromEntries(form.sel.filter(id=>uname(form.users,id)).map(id=>[id,uname(form.users,id)])):{},extra:HLD?(+form.extra||0):Q,activated:false});
-    if(!E&&form.legs.length){const L=buildLegs(),sp=legsSpan(L);o.legs=L;o.start=sp.start;o.end=sp.end;}
-    DB.orders.push(o);sync('order',o);
-    const c=cust(S.cust),k=calc(o);
-    const M=newOrderMails(o);mail('社内(STAFF_MAILS)',M.staff.subject,M.staff.body);mail(o.email||c.email,M.cus.subject,M.cus.body);
-    form.addr='';form.rname='';form.rphone='';form.note='';form.sel=[];form.users={};form.legs=[];form.ins='none';form.extra=0;S.tab='history';toast(T('Order request sent. You will receive a confirmation email once it is approved.','Đã gửi yêu cầu đặt hàng. Bạn sẽ nhận email xác nhận khi đơn được duyệt.'));
+    const newId=()=>{let id;do{seq++;id=ORDER_HOOK.url?'MV'+TODAY.slice(2).replace(/-/g,'')+'-'+String(Math.floor(Math.random()*9000)+1000):'MYVN-'+String(seq).padStart(4,'0');}while(ord(id));return id;};
+    const list=E?[null]:form.blocks.slice(),HLD=!E&&isHolder(S.cust);
+    list.forEach(b=>{
+      const id=newId();
+      let o;
+      if(E){
+        o={id,cust:S.cust,country:form.country,qty:form.qty,start:form.start,status:'pending',devs:[],created:TODAY,createdAt:nowStamp(),quote:qno(),note:form.note.trim(),product:'esim',plan:form.plan,end:add(form.start,findPlan(form.plan).days-1),email:form.email.trim(),addr:''};
+      }else{
+        const Q=bq(b),dl=needDel(b);
+        o={id,cust:S.cust,country:b.country,pack:b.pack,qty:Q,start:b.start,status:'pending',devs:[],created:TODAY,createdAt:nowStamp(),quote:qno(),note:b.note.trim(),product:'wifi',email:form.email.trim(),end:b.end,addr:b.addr.trim()||'(自社保有端末を使用)',rname:dl?b.rname.trim():'',rphone:dl?b.rphone.trim():'',noDel:HLD&&!dl,pick:HLD?b.sel.slice():[],ins:b.ins,users:HLD?Object.fromEntries(b.sel.filter(x=>uname(b.users,x)).map(x=>[x,uname(b.users,x)])):{},extra:HLD?(+b.extra||0):Q,activated:false};
+      }
+      DB.orders.push(o);sync('order',o);
+      const c=cust(S.cust),M=newOrderMails(o);mail('社内(STAFF_MAILS)',M.staff.subject,M.staff.body);mail(o.email||c.email,M.cus.subject,M.cus.body);
+    });
+    const n=list.length;
+    form.note='';form.blocks=[newBlock()];S.tab='history';
+    toast(n>1?T(n+' order requests sent. You will receive a confirmation email once each is approved.','Đã gửi '+n+' yêu cầu đặt hàng. Bạn sẽ nhận email xác nhận khi từng đơn được duyệt.'):T('Order request sent. You will receive a confirmation email once it is approved.','Đã gửi yêu cầu đặt hàng. Bạn sẽ nhận email xác nhận khi đơn được duyệt.'));
   },
   approve(id){
     if(ord(id).product==='esim'){const e=ord(id);e.status='issued';mail(e.email,'【eSIM発行】'+id,cust(e.cust).name+' 様\nご注文のeSIM('+e.qty+'枚 / '+planLabel(e)+')を発行しました。\nQRコードを本メールに添付します(試作では省略)。\n見積番号: '+e.quote);toast('eSIMを発行しました。QRコード付きのメールを顧客へ送信(試作ではメール欄に記録)');return;}
@@ -486,6 +512,14 @@ document.addEventListener('input',e=>{
   if(el.dataset.hd2!==undefined){S.hf.d2=el.value;render();return;}
   if(el.dataset.hp!==undefined){S.hf.prod=el.value;render();return;}
   if(el.dataset.hs!==undefined){S.hf.st=el.value;render();return;}
+  if(el.dataset.bf!==undefined){const b=form.blocks[+el.dataset.b];if(!b)return;const f=el.dataset.bf;
+    if(f==='sel'){const id=el.dataset.bid;b.sel=el.checked?b.sel.concat(id):b.sel.filter(x=>x!==id);est();render();return;}
+    if(f==='user'){b.users[el.dataset.bid]=el.value;return;}
+    b[f]=el.type==='number'?(+el.value||0):el.value;
+    if(f==='country'){const a=availPacks(b.country);if(!a.includes(b.pack))b.pack=defPack(b.country);render();return;}
+    if(f==='extra'){render();return;}
+    if(f!=='addr'&&f!=='note'&&f!=='rname'&&f!=='rphone')est();
+    return;}
   if(el.dataset.lg!==undefined){const l=form.legs[+el.dataset.lg],f=el.dataset.lf;if(!l)return;l[f]=el.value;if(f==='country'){const a=availPacks(l.country);if(!a.includes(l.pack))l.pack=defPack(l.country);render();return;}if(f==='pack'){est();return;}est();return;}
   if(el.dataset.u){form.users[el.dataset.u]=el.value;return;}
   if(el.dataset.sel){const id=el.dataset.sel;form.sel=el.checked?form.sel.concat(id):form.sel.filter(x=>x!==id);est();render();return;}
@@ -553,8 +587,23 @@ function copyQuote(){
 }
 
 /* ---------- views ---------- */
+function estW(el){
+  const one=(b,i)=>{
+    const q=bq(b);
+    if(!b.start||!(q>=1)||b.end<b.start)return {ok:false,html:'<span class="muted">'+T('Enter dates and quantity to see an estimate','Nhập ngày và số lượng để xem giá tạm tính')+'</span>'};
+    const o=bObj(b),k=calc(o);
+    const dl='<dl>'+(k.monthly?'<dt>'+T('Monthly price (per device, per 30 days, excl. VAT)','Đơn giá tháng (mỗi thiết bị/30 ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days / 30-day blocks','Số ngày / số kỳ 30 ngày')+'</dt><dd>'+k.days+' / '+k.blocks+'</dd>':'<dt>'+T('Unit price (per device, per day, excl. VAT)','Đơn giá (mỗi thiết bị/ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days','Số ngày')+'</dt><dd>'+k.days+'</dd>')+
+      '<dt>'+T('Devices','Số thiết bị')+'</dt><dd>'+q+'</dd><dt>'+T('Subtotal','Tạm tính')+'</dt><dd>'+vnd(k.sub)+'</dd><dt>'+T('Your discount ','Chiết khấu của bạn ')+k.dp+'%</dt><dd>-'+vnd(k.dsc)+'</dd>'+(k.ins?'<dt>'+T('Insurance ','Bảo hiểm ')+'('+(o.ins==='day'?T('per day','theo ngày'):T('per month','theo tháng'))+')</dt><dd>'+vnd(k.ins)+'</dd>':'')+'<dt>VAT 10%</dt><dd>'+vnd(k.vat)+'</dd><dt class="tot">'+T('Total (incl. tax)','Tổng cộng (đã gồm thuế)')+'</dt><dd class="tot">'+vnd(k.total)+'</dd></dl>';
+    return {ok:true,total:k.total,html:dl};
+  };
+  const R=form.blocks.map(one),n=R.length;
+  if(n===1){el.innerHTML=R[0].html;return;}
+  el.innerHTML=R.map((r,i)=>'<div style="font-weight:700;margin:'+(i?'12':'0')+'px 0 4px">'+T('Order ','Đơn ')+(i+1)+' · '+esc(cname(form.blocks[i].country))+' '+packLblT(form.blocks[i].pack)+'</div>'+r.html).join('')+
+    '<hr style="border:0;border-top:1px solid var(--line,#dde3ec);margin:12px 0"><dl><dt class="tot">'+T('All '+n+' orders (incl. tax)','Tổng '+n+' đơn (đã gồm thuế)')+'</dt><dd class="tot">'+vnd(R.reduce((a,r)=>a+(r.ok?r.total:0),0))+'</dd></dl>'+(R.some(r=>!r.ok)?'<p class="muted small" style="margin:6px 0 0">'+T('Some orders are incomplete and not included in the total.','Một số đơn chưa đầy đủ nên chưa được tính vào tổng.')+'</p>':'');
+}
 function est(){
   const el=document.getElementById('est');if(!el)return;
+  if(form.product==='wifi'){estW(el);return;}
   const E=form.product==='esim';
   const o={cust:S.cust,country:form.country,qty:wq(),start:form.start,end:E?form.start:form.end,product:form.product,plan:form.plan,pack:form.pack,ins:E?'none':form.ins};
   if(!E&&form.legs.length){const L=buildLegs(),sp=legsSpan(L);o.legs=L;o.start=sp.start;o.end=sp.end;if(legsErr(L).replace(/.*/,'')===''&&legsErr(L)){el.innerHTML='<span class="muted">'+legsErr(L)+'</span>';return;}}
@@ -573,6 +622,33 @@ function legsUI(){
     lab(T('End date','Ngày kết thúc'),i,'end','<input id="lg-'+i+'-end" type="date" data-lg="'+i+'" data-lf="end" value="'+l.end+'">')+'</div>'+btn('delLeg',i,T('Remove this country','Xóa quốc gia này'),'bad')+'</div>').join('');
   return rows+'<div>'+btn('addLeg','x',T('+ Add another country','+ Thêm quốc gia'))+(form.legs.length?'<p class="muted small" style="margin:6px 0 0">'+T('Days when two countries overlap are charged at the higher daily rate.','Ngày trùng nhau giữa hai quốc gia được tính theo mức giá cao hơn.')+'</p>':'')+'</div>';
 }
+function blocksUI(){
+  const hold=DB.devices.filter(d=>d.holder===S.cust),HLD=hold.length>0,idleL=heldIdle(S.cust),n=form.blocks.length;
+  form.blocks.forEach(b=>{b.sel=b.sel.filter(id=>idleL.some(d=>d.id===id));});
+  const lab=(t,i,f,h)=>'<div><label for="b'+i+'-'+f+'">'+t+'</label>'+h+'</div>';
+  const inp=(i,f,type,val,extra)=>'<input id="b'+i+'-'+f+'" type="'+type+'" data-b="'+i+'" data-bf="'+f+'" value="'+esc(String(val))+'" '+(extra||'')+'>';
+  const note=HLD?'<div class="pill info" style="white-space:normal;display:block">'+T('Your company holds '+hold.length+' Wi-Fi devices ('+idleL.length+' available now). Choose which of your own devices to use (by IMEI) in each order. They need no delivery. To borrow more, enter the number and a delivery address.','Công ty bạn đang giữ '+hold.length+' thiết bị Wi-Fi (hiện sẵn sàng '+idleL.length+'). Trong mỗi đơn, hãy chọn thiết bị của bạn muốn dùng (theo IMEI), không cần giao hàng. Muốn mượn thêm, nhập số lượng và địa chỉ giao hàng.')+'</div>':'';
+  const cards=form.blocks.map((b,i)=>{
+    const taken=new Set(form.blocks.flatMap((x,j)=>j===i?[]:x.sel)),avail=idleL.filter(d=>!taken.has(d.id)),dl=needDel(b);
+    const dev=HLD?
+      '<div><label>'+T('Your own devices to use (no delivery)','Thiết bị của bạn muốn dùng (không cần giao)')+'</label><div class="stack" style="gap:6px">'+(avail.map(d=>'<div><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="b'+i+'-sel-'+d.id+'" data-b="'+i+'" data-bf="sel" data-bid="'+d.id+'"'+(b.sel.includes(d.id)?' checked':'')+'> <span class="mono">'+d.id+'</span> <span class="muted small">'+d.model+' · IMEI '+d.imei+'</span></label>'+(b.sel.includes(d.id)?'<input type="text" id="b'+i+'-user-'+d.id+'" data-b="'+i+'" data-bf="user" data-bid="'+d.id+'" maxlength="60" style="margin:4px 0 4px 26px;width:calc(100% - 26px)" placeholder="'+T('Who will use this device? (name)','Ai sẽ sử dụng thiết bị này? (tên)')+'" value="'+esc(b.users[d.id]||'')+'">':'')+'</div>').join('')||'<span class="muted small">'+T('No more of your devices are available for this order.','Không còn thiết bị nào của bạn cho đơn này.')+'</span>')+'</div></div>'+
+      lab(T('Additional devices to borrow (delivered to you)','Số thiết bị mượn thêm (giao đến bạn)'),i,'extra',inp(i,'extra','number',b.extra,'min="0" max="50"')):
+      '<div class="row">'+lab(T('Number of devices','Số thiết bị'),i,'qty',inp(i,'qty','number',b.qty,'min="1" max="50"'))+'</div>';
+    const delivery=dl?
+      lab(T('Delivery address','Địa chỉ giao hàng'),i,'addr',inp(i,'addr','text',b.addr,'placeholder="'+T('e.g. 12 Nguyen Hue St., District 1, HCMC','VD: 12 Nguyễn Huệ, Quận 1, TP.HCM')+'"'))+
+      '<div class="row">'+lab(T('Recipient name','Tên người nhận'),i,'rname',inp(i,'rname','text',b.rname,'maxlength="80" placeholder="'+T('Name of the person who receives the devices','Người nhận thiết bị')+'"'))+lab(T('Recipient phone number','Số điện thoại người nhận'),i,'rphone',inp(i,'rphone','tel',b.rphone,'inputmode="tel" maxlength="30" placeholder="'+T('e.g. 090 123 4567','VD: 090 123 4567')+'"'))+'</div>':
+      '<p class="muted small" style="margin:0">'+T('No delivery needed: you are using your own devices.','Không cần giao hàng: bạn dùng thiết bị của mình.')+'</p>';
+    return '<div class="card stack" style="padding:14px;background:var(--bg,#f7f9fc)" data-block="'+i+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>'+T('Order ','Đơn ')+(i+1)+'</b>'+(n>1?btn('delBlock',i,T('Remove this order','Xóa đơn này'),'bad'):'')+'</div>'+
+      stp('1',T('Devices','Thiết bị'))+dev+
+      stp('2',T('Destination and period','Quốc gia và thời gian sử dụng'))+
+      '<div class="row">'+lab(T('Destination','Quốc gia sử dụng'),i,'country','<select id="b'+i+'-country" data-b="'+i+'" data-bf="country">'+CT.map(r=>r[0]).map(c=>'<option value="'+c+'"'+(b.country===c?' selected':'')+'>'+esc(cname(c))+'</option>').join('')+'</select>')+lab(T('Package','Gói cước'),i,'pack','<select id="b'+i+'-pack" data-b="'+i+'" data-bf="pack">'+availPacks(b.country).map(k=>'<option value="'+k+'"'+(b.pack===k?' selected':'')+'>'+packLblT(k)+'  '+vnd(packPrice(b.country,k))+'</option>').join('')+'</select>')+'</div>'+
+      '<div class="row">'+lab(T('Start date','Ngày bắt đầu'),i,'start',inp(i,'start','date',b.start))+lab(T('End date','Ngày kết thúc'),i,'end',inp(i,'end','date',b.end))+'</div>'+
+      stp('3',T('Insurance (optional)','Bảo hiểm (tùy chọn)'))+'<div><select id="b'+i+'-ins" data-b="'+i+'" data-bf="ins" aria-label="'+T('Insurance','Bảo hiểm')+'"><option value="none"'+(b.ins==='none'?' selected':'')+'>'+T('No insurance','Không mua bảo hiểm')+'</option><option value="day"'+(b.ins==='day'?' selected':'')+'>'+T('Per day: 30,000 VND / device / day','Theo ngày: 30.000 VNĐ / thiết bị / ngày')+'</option><option value="month"'+(b.ins==='month'?' selected':'')+'>'+T('Per month: 150,000 VND / device / month','Theo tháng: 150.000 VNĐ / thiết bị / tháng')+'</option></select></div>'+
+      stp('4',T('Delivery and notes','Giao hàng và ghi chú'))+delivery+
+      '<div><label for="b'+i+'-note">'+T('Notes','Ghi chú')+'</label><textarea id="b'+i+'-note" rows="2" data-b="'+i+'" data-bf="note" placeholder="Budget Code: ">'+esc(b.note)+'</textarea></div></div>';
+  }).join('');
+  return note+cards+'<div>'+btn('addBlock','x',T('+ Add another order','+ Thêm đơn khác'))+'<p class="muted small" style="margin:6px 0 0">'+T('Each order is processed separately (own order number, approval, delivery, return and cancellation). Insurance: loss or damage costs 5,000,000 VND per device without insurance, 2,500,000 VND with insurance; insurance is not discounted and VAT applies.','Mỗi đơn được xử lý riêng (mã đơn, duyệt, giao, trả và hủy riêng). Bảo hiểm: mất hoặc hỏng 5.000.000 VNĐ/thiết bị nếu không mua bảo hiểm, 2.500.000 VNĐ nếu có; bảo hiểm không áp dụng chiết khấu, có tính VAT.')+'</p></div>';
+}
 function orderForm(){
   if(!form.email)form.email=(cust(S.cust)||{}).email||'';
   const E=form.product==='esim';
@@ -584,18 +660,11 @@ function orderForm(){
   const hold=DB.devices.filter(d=>d.holder===S.cust),idleL=heldIdle(S.cust),idle=idleL.length;form.sel=form.sel.filter(id=>idleL.some(d=>d.id===id));
   const holdNote=(!E&&hold.length)?'<div class="pill info" style="white-space:normal;display:block">'+T('Your company holds '+hold.length+' Wi-Fi devices ('+idle+' available now). Choose which of your own devices to use (by IMEI). They need no delivery. To borrow more, enter the number below and a delivery address.','Công ty bạn đang giữ '+hold.length+' thiết bị Wi-Fi (hiện sẵn sàng '+idle+'). Hãy chọn thiết bị của bạn muốn dùng (theo IMEI), không cần giao hàng. Muốn mượn thêm, nhập số lượng bên dưới và địa chỉ giao hàng.')+'</div>':'';
   const ownPick='<div><label>'+T('Your own devices to use (no delivery)','Thiết bị của bạn muốn dùng (không cần giao)')+'</label><div class="stack" style="gap:6px">'+(idleL.map(d=>'<div><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" data-sel="'+d.id+'"'+(form.sel.includes(d.id)?' checked':'')+'> <span class="mono">'+d.id+'</span> <span class="muted small">'+d.model+' · IMEI '+d.imei+'</span></label>'+(form.sel.includes(d.id)?'<input type="text" data-u="'+d.id+'" maxlength="60" style="margin:4px 0 4px 26px;width:calc(100% - 26px)" placeholder="'+T('Who will use this device? (name)','Ai sẽ sử dụng thiết bị này? (tên)')+'" value="'+esc(form.users[d.id]||'')+'">':'')+'</div>').join('')||'<span class="muted small">'+T('All your devices are in use right now.','Tất cả thiết bị của bạn đang được sử dụng.')+'</span>')+'</div></div><div><label for="f-extra">'+T('Additional devices to borrow (delivered to you)','Số thiết bị mượn thêm (giao đến bạn)')+'</label><input id="f-extra" type="number" min="0" max="50" data-f="extra" value="'+form.extra+'"></div>';
-  const fields=holdNote+(E?
+  const fields=(E?'':'')+(E?
    '<div class="acts" role="group" aria-label="'+T('Plan type','Loại gói')+'">'+[['d',T('Daily (data per day)','Theo ngày (dung lượng mỗi ngày)')],['q',T('Quota (total data)','Theo gói (tổng dung lượng)')]].map(x=>'<button class="'+(form.etype===x[0]?'on':'')+'" data-a="etype" data-id="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><p class="muted small" style="margin:0">'+(form.etype==='d'?T('Daily: high speed up to a fixed amount each day, then reduced speed.','Theo ngày: tốc độ cao đến một mức dung lượng cố định mỗi ngày, sau đó giảm tốc.'):T('Quota: use the total data within the validity period.','Theo gói: dùng hết tổng dung lượng trong thời hạn của gói.'))+' '+T('Prices shown are corporate prices (incl. VAT).','Giá hiển thị là giá doanh nghiệp (đã gồm VAT).')+'</p><div class="row">'+country+'<div><label for="f-plan">'+T('Package','Gói cước')+'</label><select id="f-plan" data-f="plan">'+plansFor(form.country,form.etype).map(p=>'<option value="'+p.id+'"'+(form.plan===p.id?' selected':'')+'>'+pname(p)+' — '+vnd(p.pb)+'</option>').join('')+'</select></div></div>'+
    '<div class="row">'+qty+'<div><label for="f-start">'+T('Activation start date','Ngày bắt đầu sử dụng')+'</label><input id="f-start" type="date" data-f="start" value="'+form.start+'"></div></div>'+
    '<div><label for="f-email">'+T('Email to receive the QR code','Email nhận mã QR')+'</label><input id="f-email" type="email" data-f="email" value="'+esc(form.email)+'" placeholder="'+T('e.g. ops@example.com','VD: ops@example.com')+'"></div>'+note:
-   stp('1',T('Select devices','Chọn thiết bị'))+(hold.length?ownPick:'<div class="row">'+qty+'</div>')+
-   stp('2',T('Destination and period','Quốc gia và thời gian sử dụng'))+
-   '<div class="card stack" style="padding:12px;background:var(--bg,#f7f9fc)">'+(form.legs.length?'<b>'+T('Country 1','Quốc gia 1')+'</b>':'')+'<div class="row">'+country+'<div><label for="f-pack">'+T('Package','Gói cước')+'</label><select id="f-pack" data-f="pack">'+availPacks(form.country).map(k=>'<option value="'+k+'"'+(form.pack===k?' selected':'')+'>'+packLblT(k)+'  '+vnd(packPrice(form.country,k))+'</option>').join('')+'</select></div></div>'+
-   '<div class="row"><div><label for="f-start">'+T('Start date','Ngày bắt đầu')+'</label><input id="f-start" type="date" data-f="start" value="'+form.start+'"></div><div><label for="f-end">'+T('End date','Ngày kết thúc')+'</label><input id="f-end" type="date" data-f="end" value="'+form.end+'"></div></div></div>'+legsUI()+
-   stp('3',T('Insurance (optional)','Bảo hiểm (tùy chọn)'))+'<div><select id="f-ins" data-f="ins" aria-label="'+T('Insurance','Bảo hiểm')+'"><option value="none"'+(form.ins==='none'?' selected':'')+'>'+T('No insurance','Không mua bảo hiểm')+'</option><option value="day"'+(form.ins==='day'?' selected':'')+'>'+T('Per day: 30,000 VND / device / day','Theo ngày: 30.000 VNĐ / thiết bị / ngày')+'</option><option value="month"'+(form.ins==='month'?' selected':'')+'>'+T('Per month: 150,000 VND / device / month','Theo tháng: 150.000 VNĐ / thiết bị / tháng')+'</option></select><p class="muted small" style="margin:6px 0 0">'+T('Loss or damage: 5,000,000 VND per device without insurance, 2,500,000 VND per device with insurance. Insurance is not discounted; VAT applies.','Mất hoặc hỏng: 5.000.000 VNĐ/thiết bị nếu không mua bảo hiểm, 2.500.000 VNĐ/thiết bị nếu có bảo hiểm. Bảo hiểm không áp dụng chiết khấu; có tính VAT.')+'</p></div>'+
-   stp('4',T('Delivery, contact and notes','Giao hàng, liên hệ và ghi chú'))+
-   '<div><label for="f-addr">'+T('Delivery address (only for additional devices)','Địa chỉ giao hàng (chỉ cho thiết bị mượn thêm)')+'</label><input id="f-addr" data-f="addr" value="'+esc(form.addr)+'" placeholder="'+T('e.g. 12 Nguyen Hue St., District 1, HCMC','VD: 12 Nguyễn Huệ, Quận 1, TP.HCM')+'"></div>'+
-   '<div class="row"><div><label for="f-rname">'+T('Recipient name','Tên người nhận')+'</label><input id="f-rname" data-f="rname" maxlength="80" value="'+esc(form.rname)+'" placeholder="'+T('Name of the person who receives the devices','Người nhận thiết bị')+'"></div><div><label for="f-rphone">'+T('Recipient phone number','Số điện thoại người nhận')+'</label><input id="f-rphone" type="tel" inputmode="tel" data-f="rphone" maxlength="30" value="'+esc(form.rphone)+'" placeholder="'+T('e.g. 090 123 4567','VD: 090 123 4567')+'"></div></div>'+emailW+note);
+   blocksUI()+emailW);
   return '<div class="stack">'+sw+'<div class="grid g2"><div class="card stack"><div class="esimlogo"><img src="'+(E?LG_E:LG_W)+'" alt="'+(E?'ez esim':'ez-fi')+'"></div><h2>'+(E?T('Order eSIM','Đặt eSIM'):T('Order Wi-Fi rental','Đặt thuê Wi-Fi'))+'</h2>'+fields+'</div>'+
   '<div class="card stack estcard"><h2>'+(E?T('Estimate','Giá tạm tính'):T('Estimate (your discount applied)','Giá tạm tính (đã áp dụng chiết khấu của bạn)'))+'</h2><div class="est" id="est"></div><button class="pri" data-a="submit">'+T('Send order request','Gửi yêu cầu đặt hàng')+'</button>'+
   '<p class="muted small" style="margin:0">'+T('MAYA VIETNAM will review and confirm your request after you send it. ','MAYA VIETNAM sẽ xem xét và xác nhận sau khi bạn gửi yêu cầu. ')+(E?T('After confirmation, we email you the QR code. ','Sau khi xác nhận, chúng tôi gửi mã QR qua email. '):T('We will check stock and deliver. ','Chúng tôi sẽ kiểm tra tồn kho và giao hàng. '))+T('Payment is not made on this screen.','Thanh toán không thực hiện trên màn hình này.')+'</p></div></div></div>';
@@ -754,9 +823,21 @@ function vMail(){
   (DB.mails.map(m=>'<div class="card stack"><div class="small muted">'+m.t+' → '+esc(m.to)+'</div><b>'+esc(m.subject)+'</b><div class="mail">'+esc(m.body)+'</div></div>').join('')||'<div class="card muted">まだメールはありません。顧客ポータルから注文するか、承認すると記録されます。</div>')+'</div>';
 }
 function confirmHtml(){
-  const E=form.product==='esim',HLD=!E&&isHolder(S.cust),Q=HLD?form.sel.length+(+form.extra||0):form.qty;
+  const E=form.product==='esim',HLD=!E&&isHolder(S.cust);
   const row=(a,b)=>'<tr><td class="muted" style="padding:4px 12px 4px 0">'+a+'</td><td><b>'+esc(String(b))+'</b></td></tr>';
-  const rows=row(T('Product','Sản phẩm'),E?'eSIM '+pname(findPlan(form.plan)):'Wi-Fi '+packLblT(form.pack)+(form.ins!=='none'?' + '+T('insurance','bảo hiểm'):''))+(!E&&form.legs.length?buildLegs().map((l,i)=>row(T('Country','Quốc gia')+' '+(i+1),cname(l.country)+' '+packLblT(l.pack)+' · '+l.start+' ~ '+l.end)).join('')+row(T('Quantity','Số lượng'),Q):row(T('Country','Quốc gia'),cname(form.country))+row(T('Quantity','Số lượng'),Q)+row(T('Start','Bắt đầu'),form.start)+(E?'':row(T('End','Kết thúc'),form.end)))+(E||(HLD&&!(+form.extra>0))?'':row(T('Delivery address','Địa chỉ giao hàng'),form.addr)+row(T('Recipient','Người nhận'),form.rname+' / '+form.rphone))+(HLD&&!E?row(T('Your devices','Thiết bị của bạn'),form.sel.map(id=>id+(uname(form.users,id)?' ('+esc(uname(form.users,id))+')':'')).join(', ')||'-'):'')+row('Email',form.email);
+  let rows;
+  if(E){rows=row(T('Product','Sản phẩm'),'eSIM '+pname(findPlan(form.plan)))+row(T('Country','Quốc gia'),cname(form.country))+row(T('Quantity','Số lượng'),form.qty)+row(T('Start','Bắt đầu'),form.start)+row('Email',form.email);}
+  else{
+    const n=form.blocks.length;
+    rows=form.blocks.map((b,i)=>{
+      const dl=needDel(b),k=calc(bObj(b));
+      return '<tr><td colspan="2" style="padding:'+(i?'12':'0')+'px 0 4px"><b>'+T('Order ','Đơn ')+(i+1)+'</b></td></tr>'+
+        row(T('Product','Sản phẩm'),'Wi-Fi '+packLblT(b.pack)+(b.ins!=='none'?' + '+T('insurance','bảo hiểm'):''))+row(T('Country','Quốc gia'),cname(b.country))+row(T('Quantity','Số lượng'),bq(b))+row(T('Period','Thời gian'),b.start+' ~ '+b.end)+
+        (HLD?row(T('Your devices','Thiết bị của bạn'),b.sel.map(id=>id+(uname(b.users,id)?' ('+uname(b.users,id)+')':'')).join(', ')||'-'):'')+
+        (dl?row(T('Delivery address','Địa chỉ giao hàng'),b.addr)+row(T('Recipient','Người nhận'),b.rname+' / '+b.rphone):'')+
+        (b.note.trim()?row(T('Notes','Ghi chú'),b.note.trim()):'')+row(T('Estimate (incl. tax)','Tạm tính (đã gồm thuế)'),vnd(k.total));
+    }).join('')+'<tr><td colspan="2" style="padding-top:10px"></td></tr>'+(n>1?row(T('Number of orders','Số đơn'),n):'')+row('Email',form.email);
+  }
   return '<div class="modal-bg" data-a="close"><div class="modal" data-stop role="dialog" aria-label="confirm"><h2>'+T('Place this order?','Xác nhận đặt đơn này?')+'</h2><p class="muted small" style="margin:6px 0 10px">'+T('Please check the details below. You can cancel the order later while it is still pending approval.','Vui lòng kiểm tra thông tin bên dưới. Bạn có thể hủy đơn sau đó khi đơn còn đang chờ duyệt.')+'</p><table>'+rows+'</table><div class="acts" style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end"><button data-a="close">'+T('Go back','Quay lại')+'</button><button class="pri" data-a="submit" data-id="go">'+T('Confirm order','Xác nhận đặt hàng')+'</button></div></div></div>';
 }
 function cancelHtml(){const o=ord(S.modal.id);
@@ -840,7 +921,7 @@ function doLogin(kind){
 }
 A.loginC=()=>{doLogin('portal');pull();};
 A.loginS=()=>doLogin('admin');
-A.prod=id=>{form.product=id;if(id==='esim'){if(!ES[form.country])form.country='TH';fixPlan();}else{if(!CT.some(r=>r[0]===form.country))form.country='JP';fixPack();}};
+A.prod=id=>{form.product=id;if(id==='esim'){if(!ES[form.country])form.country='TH';fixPlan();}else{}};
 A.etype=id=>{form.etype=id;fixPlan();};
 A.lang=id=>{S.lang=id==='en'?'en':'vi';try{localStorage.setItem('mv_lang',S.lang);}catch(_){}};
 A.reissue=id=>{const a=DB.acc.find(x=>x.cust===id);a.pass=gen();S.modal={type:'pass',id:a.id,pass:a.pass};};
