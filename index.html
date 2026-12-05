@@ -355,7 +355,7 @@ const delTo=o=>(o.addr||'')+(o.rname?' / '+o.rname+(o.rphone?' / '+o.rphone:''):
 const nowStamp=()=>new Date().toLocaleString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).slice(0,16);
 const ordAt=o=>o.createdAt||o.created||'';
 const uname=(u,id)=>u&&u[id]?String(u[id]).trim():'';
-const imeiList=(ids,u)=>ids.map(id=>id+' ('+dv(id).imei+(uname(u,id)?' / '+uname(u,id):'')+')').join(', ');
+const imeiList=(ids,u)=>ids.map(id=>id+' ('+(dv(id)||{imei:'-'}).imei+(uname(u,id)?' / '+uname(u,id):'')+')').join(', ');
 const add=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return fmt(d);};
 const qu=o=>o.product==='esim'?'枚':'台';
 const planLabel=o=>findPlan(o.plan).ja;
@@ -379,7 +379,7 @@ function legBlock(o,g){const L=legsOf(o);return L.length<2?cvn(o.country)[g]:'\n
 function newOrderMails(o){
   const c=cust(o.cust),k=calc(o),E=o.product==='esim';
   const ids=(o.devs&&o.devs.length?o.devs:(o.pick||[]));
-  const imei=ids.length?ids.map(id=>id+' / IMEI '+dv(id).imei+(uname(o.users,id)?' / '+T('User','Người dùng')+': '+uname(o.users,id):'')).join('\n  '):'-';
+  const imei=ids.length?ids.map(id=>id+' / IMEI '+(dv(id)||{imei:'-'}).imei+(uname(o.users,id)?' / '+T('User','Người dùng')+': '+uname(o.users,id):'')).join('\n  '):'-';
   const cp=E?findPlan(o.plan):null;
   const n=o.extra||o.qty;
   const L={
@@ -835,11 +835,11 @@ function vDash(){
 function devLineC(o){
   const ids=o.devs.length?o.devs:(o.pick||[]);if(!ids.length)return '';
   const st=o.devs.length&&['approved','delivery','using'].includes(o.status)?' · <b>'+(o.activated?T('Activated','Đã kích hoạt'):T('Waiting for activation','Chờ kích hoạt'))+'</b>':'';
-  return '<div class="muted small" style="margin-top:4px">'+(o.devs.length?T('Devices','Thiết bị'):T('Selected devices','Thiết bị đã chọn'))+': '+ids.map(id=>'<span class="mono">'+id+' · IMEI '+dv(id).imei+'</span>'+(uname(o.users,id)?' ('+esc(uname(o.users,id))+')':'')).join(', ')+st+'</div>';
+  return '<div class="muted small" style="margin-top:4px">'+(o.devs.length?T('Devices','Thiết bị'):T('Selected devices','Thiết bị đã chọn'))+': '+ids.map(id=>'<span class="mono">'+id+' · IMEI '+(dv(id)||{imei:'-'}).imei+'</span>'+(uname(o.users,id)?' ('+esc(uname(o.users,id))+')':'')).join(', ')+st+'</div>';
 }
 function devCell(o){
-  if(o.devs.length)return o.devs.map(id=>id+'<div class="small muted">'+dv(id).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join('')+(['approved','delivery','using'].includes(o.status)&&o.product!=='esim'?'<span class="pill '+(o.activated?'ok':'warn')+'">'+(o.activated?'有効化済':'要有効化')+'</span>':'');
-  if(o.status==='pending'&&o.product!=='esim')return (o.pick&&o.pick.length?'指定: '+o.pick.map(id=>id+'<div class="small muted">'+dv(id).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join(''):'')+(covered(o)?'<span class="pill ok">配送不要(自社保有)</span>':(o.extra?'<span class="pill warn">配送必要(追加 '+o.extra+'台)</span>':''));
+  if(o.devs.length)return o.devs.map(id=>id+'<div class="small muted">'+(dv(id)||{imei:'-'}).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join('')+(['approved','delivery','using'].includes(o.status)&&o.product!=='esim'?'<span class="pill '+(o.activated?'ok':'warn')+'">'+(o.activated?'有効化済':'要有効化')+'</span>':'');
+  if(o.status==='pending'&&o.product!=='esim')return (o.pick&&o.pick.length?'指定: '+o.pick.map(id=>id+'<div class="small muted">'+(dv(id)||{imei:'-'}).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join(''):'')+(covered(o)?'<span class="pill ok">配送不要(自社保有)</span>':(o.extra?'<span class="pill warn">配送必要(追加 '+o.extra+'台)</span>':''));
   return '-';
 }
 function actionsFor(o){
