@@ -564,6 +564,7 @@ document.addEventListener('input',e=>{
   if(el.dataset.stm!==undefined&&S.st){const k=el.dataset.stm;if(k==='cust'||k==='month'){S.st[k]=el.value;render();}else{const m=k.match(/^adj([LA]):(\d+)$/);if(m&&S.st.adj[+m[2]])S.st.adj[+m[2]][m[1]==='L'?'l':'a']=el.value;}return;}
   if(el.dataset.q!==undefined){S.q=el.value;render();const n=document.getElementById('q');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
   if(el.dataset.pxpre!==undefined){S.pxPre=S.pxPre||{cust:'',src:'zalo'};S.pxPre[el.dataset.pxpre]=el.value;return;}
+  if(el.dataset.cf!==undefined&&S.cf){S.cf[el.dataset.cf]=el.value;render();if(el.dataset.cf==='q'){const n=document.getElementById('cfq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}return;}
   if(el.dataset.px!==undefined&&S.px){S.px[el.dataset.px]=el.type==='checkbox'?el.checked:el.value;if(el.type==='checkbox')render();return;}
   if(el.dataset.hq!==undefined){S.hf.q=el.value;S.hf.pg=0;render();const n=document.getElementById('hq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
   if(el.dataset.hd1!==undefined){S.hf.d1=el.value;S.hf.pg=0;render();return;}
@@ -1012,7 +1013,7 @@ function render(){
   if(fid&&!S.modal){const ne=document.getElementById(fid);if(ne)ne.focus();}   /* 再描画でフォーカスが外れ、キーボード選択が途中で止まるのを防ぐ */
   if(S.role==='customer'&&S.tab==='order')est();
 }
-document.addEventListener('click',e=>{if(e.target.closest('[data-stop]')&&!e.target.closest('[data-a]'))e.stopPropagation();},true);
+document.addEventListener('click',e=>{const st=e.target.closest('[data-stop]');if(!st)return;const a=e.target.closest('[data-a]');if(!a||!st.contains(a))e.stopPropagation();},true);
 window.addEventListener('hashchange',()=>{if(OTP_MODE)return;S.role=null;S.cust=null;S.modal=null;render();});
 render();
 })();
