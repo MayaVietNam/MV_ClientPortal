@@ -63,6 +63,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
 .pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;white-space:nowrap;background:var(--neutral-bg)}
 .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)}
 .pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.info{background:var(--info-bg);color:var(--info)}
+.pill.b-red{background:color-mix(in srgb,var(--brand-red) 14%,transparent);color:var(--brand-red);font-weight:600}.pill.b-soft{background:var(--accent-soft);color:var(--accent);font-weight:600}.pill.b-solid{background:var(--accent);color:var(--accent-ink);font-weight:600}.pill.b-gray{background:var(--neutral-bg);color:var(--muted)}
 .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 table{border-collapse:collapse;width:100%;min-width:640px}
 th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -77,11 +78,9 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .tl div::before{content:"";position:absolute;top:4px;left:0;right:0;height:3px;background:var(--line)}
 .tl div::after{content:"";position:absolute;top:0;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--line)}
 .tl div.done::before,.tl div.done::after{background:var(--accent)}
-.tl div.cur{color:var(--cc,var(--ink));font-weight:700}
-.tl div.cur::before{background:var(--cc,var(--accent))}
-.tl div.cur::after{top:-2px;width:15px;height:15px;margin-left:-7.5px;background:var(--cc,var(--accent));box-shadow:0 0 0 4px color-mix(in srgb,var(--cc,var(--accent)) 24%,transparent)}
-.tl div.st-pending{--cc:var(--warn)}.tl div.st-delivery{--cc:var(--info)}.tl div.st-using,.tl div.st-onsite,.tl div.st-issued{--cc:var(--ok)}.tl div.st-returned{--cc:var(--muted)}
-.tl div.cur.st-returned.fin{--cc:var(--ok)}
+.tl div.cur{color:var(--ink);font-weight:700}
+.tl div.cur::before{background:linear-gradient(90deg,var(--accent) 50%,var(--line) 50%)}
+.tl div.cur::after{top:-2px;width:15px;height:15px;margin-left:-7.5px;background:var(--brand-red);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand-red) 24%,transparent)}
 .estcard{align-self:start;align-content:start;position:sticky;top:16px}
 .est{background:var(--accent-soft);border-radius:10px;padding:12px 14px}
 .est dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:4px 12px}
@@ -176,6 +175,7 @@ main{min-width:0}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}.kv dt{color:var(--muted);font-size:12px;padding-top:2px}.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
 
 .modal.wide{max-width:880px}
+.modal table.cf{min-width:0;width:100%;table-layout:auto}.modal table.cf td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line)}.modal table.cf td[colspan]{border-bottom:0}.modal table.cf tr:last-child td{border-bottom:0}.modal table.cf td:last-child{overflow-wrap:anywhere}
 .paperwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;margin:12px 0}
 .paper{width:794px;background:#fff;color:#222;font-family:"Noto Serif","Times New Roman",serif;font-size:11px;line-height:1.45;padding:26px 30px}
 .paper .en{color:#1f3f9a;font-style:italic}
@@ -423,7 +423,8 @@ function sync(type,o){
 function toast(m){S.toast=m;clearTimeout(toast.h);toast.h=setTimeout(()=>{S.toast='';render()},2600);}
 function pill(st,o){const s=ST[st];const own=o&&o.noDel&&st==='returned';
   const lab=own?(CU()?T('Completed','Hoàn tất'):'利用完了'):(CU()?T(STL[st][0],STL[st][1]):s.label);
-  return '<span class="pill '+(own?'ok':s.cls)+'">'+(CU()?'':s.code+' ')+lab+'</span>';}
+  const BR={pending:'b-red',approved:'b-soft',delivery:'b-soft',using:'b-solid',onsite:'b-solid',issued:'b-solid',completed:'b-soft',returned:'b-soft',cancelled:'b-gray'};
+  return '<span class="pill '+(CU()?(own?'b-soft':BR[st]||''):(own?'ok':s.cls))+'">'+(CU()?'':s.code+' ')+lab+'</span>';}
 function tbl(h,rows){return '<div class="scroll"><table><thead><tr>'+h.map(x=>'<th'+(x[0]==='#'?' class="num"':'')+'>'+esc(x.replace(/^#/,''))+'</th>').join('')+'</tr></thead><tbody>'+(rows.join('')||'<tr><td colspan="'+h.length+'" class="muted">'+tj('該当なし','None','Không có')+'</td></tr>')+'</tbody></table></div>';}
 function btn(a,id,label,cls){return '<button class="sm '+(cls||'')+'" data-a="'+a+'" data-id="'+esc(id)+'">'+label+'</button>';}
 
@@ -767,7 +768,7 @@ function portal(){
   }else if(S.tab==='account'){
     inner=vAccount();
   }else{
-    const all=DB.orders.filter(o=>o.cust===S.cust).sort((a,b)=>b.id.localeCompare(a.id)),H=S.hf,hq=H.q.trim().toLowerCase();
+    const all=DB.orders.filter(o=>o.cust===S.cust).sort((a,b)=>ordAt(a).localeCompare(ordAt(b))||a.id.localeCompare(b.id)),H=S.hf,hq=H.q.trim().toLowerCase();
     const mine=all.filter(o=>(H.prod==='all'||(H.prod==='esim')===(o.product==='esim'))&&(H.st==='all'||o.status===H.st)&&(!H.d1||ordAt(o).slice(0,10)>=H.d1)&&(!H.d2||ordAt(o).slice(0,10)<=H.d2)&&(!hq||[ordAt(o),o.id,o.note,o.plan,o.pack,legsOf(o).map(l=>cname(l.country)).join(' '),(o.devs||[]).join(' '),(o.pick||[]).join(' '),Object.values(o.users||{}).join(' ')].join(' ').toLowerCase().includes(hq)));
     const fbar='<div class="tools"><input id="hq" data-hq type="search" placeholder="'+T('Search order no., Budget Code, user, device…','Tìm mã đơn, Budget Code, người dùng, thiết bị…')+'" value="'+esc(H.q)+'" aria-label="'+T('Search','Tìm kiếm')+'">'+
       '<select data-hp aria-label="'+T('Product','Sản phẩm')+'">'+[['all',T('All products','Tất cả sản phẩm')],['wifi','Wi-Fi'],['esim','eSIM']].map(x=>'<option value="'+x[0]+'"'+(H.prod===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+
@@ -902,9 +903,9 @@ function confirmHtml(){
         (HLD?row(T('Your devices','Thiết bị của bạn'),b.sel.map(id=>id+(uname(b.users,id)?' ('+uname(b.users,id)+')':'')).join(', ')||'-'):'')+
         (dl?row(T('Delivery address','Địa chỉ giao hàng'),b.addr)+row(T('Recipient','Người nhận'),b.rname+' / '+b.rphone):'')+
         (b.note.trim()?row(T('Notes','Ghi chú'),b.note.trim()):'')+row(T('Estimate (incl. tax)','Tạm tính (đã gồm thuế)'),vnd(k.total));
-    }).join('')+'<tr><td colspan="2" style="padding-top:10px"></td></tr>'+(n>1?row(T('Number of orders','Số đơn'),n):'')+row('Email',form.email);
+    }).join('')+''+(n>1?row(T('Number of orders','Số đơn'),n):'')+row('Email',form.email);
   }
-  return '<div class="modal-bg" data-a="close"><div class="modal" data-stop role="dialog" aria-label="confirm"><h2>'+T('Place this order?','Xác nhận đặt đơn này?')+'</h2><p class="muted small" style="margin:6px 0 10px">'+T('Please check the details below. You can cancel the order later while it is still pending approval.','Vui lòng kiểm tra thông tin bên dưới. Bạn có thể hủy đơn sau đó khi đơn còn đang chờ duyệt.')+'</p><table>'+rows+'</table><div class="acts" style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end"><button data-a="close">'+T('Go back','Quay lại')+'</button><button class="pri" data-a="submit" data-id="go">'+T('Confirm order','Xác nhận đặt hàng')+'</button></div></div></div>';
+  return '<div class="modal-bg" data-a="close"><div class="modal" data-stop role="dialog" aria-label="confirm"><h2>'+T('Place this order?','Xác nhận đặt đơn này?')+'</h2><p class="muted small" style="margin:6px 0 10px">'+T('Please check the details below. You can cancel the order later while it is still pending approval.','Vui lòng kiểm tra thông tin bên dưới. Bạn có thể hủy đơn sau đó khi đơn còn đang chờ duyệt.')+'</p><table class="cf">'+rows+'</table><div class="acts" style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end"><button data-a="close">'+T('Go back','Quay lại')+'</button><button class="pri" data-a="submit" data-id="go">'+T('Confirm order','Xác nhận đặt hàng')+'</button></div></div></div>';
 }
 function cancelHtml(){const o=ord(S.modal.id);
   return '<div class="modal-bg" data-a="close"><div class="modal" data-stop role="dialog" aria-label="cancel"><h2>'+T('Cancel this order?','Hủy đơn hàng này?')+'</h2><p style="margin:10px 0"><b>'+esc(o.id)+'</b><br><span class="muted small">'+T('This cannot be undone. The order will be cancelled and our team will be notified.','Không thể hoàn tác. Đơn sẽ bị hủy và đội ngũ của chúng tôi sẽ được thông báo.')+'</span></p><div class="acts" style="display:flex;gap:10px;justify-content:flex-end"><button data-a="close">'+T('Keep order','Giữ đơn')+'</button><button class="bad" data-a="cancelGo" data-id="'+esc(o.id)+'">'+T('Yes, cancel order','Có, hủy đơn')+'</button></div></div></div>';}
