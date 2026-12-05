@@ -463,7 +463,7 @@ const A={
       const c=cust(S.cust),M=newOrderMails(o);mail('社内(STAFF_MAILS)',M.staff.subject,M.staff.body);mail(o.email||c.email,M.cus.subject,M.cus.body);
     });
     const n=list.length;
-    form.note='';form.blocks=[newBlock()];S.tab='history';
+    form.note='';form.blocks=[newBlock()];S.tab='history';setTimeout(pull,3500);setTimeout(pull,10000);
     toast(n>1?T(n+' order requests sent. You will receive a confirmation email once each is approved.','Đã gửi '+n+' yêu cầu đặt hàng. Bạn sẽ nhận email xác nhận khi từng đơn được duyệt.'):T('Order request sent. You will receive a confirmation email once it is approved.','Đã gửi yêu cầu đặt hàng. Bạn sẽ nhận email xác nhận khi đơn được duyệt.'));
   },
   approve(id){
