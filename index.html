@@ -984,7 +984,7 @@ function loginCard(kind){
   const x=(ja,en,vi)=>portal?T(en,vi):ja;
   const title=portal?x('','Customer login','Đăng nhập khách hàng'):'スタッフログイン';
   const sub=portal?x('','Sign in to place orders and manage your account.','Đăng nhập để đặt hàng và quản lý tài khoản.'):'管理画面(社内専用)';
-  const demo='<div class="auth-demo">'+(REQUIRE_LOGIN?x('試作版のダミーデータです。','Prototype with dummy data.','Bản thử nghiệm với dữ liệu giả.'):x('試作版(ダミーデータ)','Prototype (dummy data)','Bản thử nghiệm (dữ liệu giả)'))+'</div>';
+  const demo='<div class="auth-demo">'+(!portal?'社内専用':REQUIRE_LOGIN?x('試作版のダミーデータです。','Prototype with dummy data.','Bản thử nghiệm với dữ liệu giả.'):x('試作版(ダミーデータ)','Prototype (dummy data)','Bản thử nghiệm (dữ liệu giả)'))+'</div>';
   let f;
   if(!REQUIRE_LOGIN){
     f='<h1>'+title+'</h1><div class="auth-stack"><div><label for="pick">'+(portal?x('','Select your company','Chọn công ty'):'役割を選ぶ')+'</label><select id="pick">'+(portal?DB.customers.map(c=>'<option value="'+c.id+'">'+esc(c.name)+'</option>').join(''):'<option value="admin">管理者</option><option value="staff">スタッフ</option><option value="accounting">経理</option>')+'</select></div><button class="pri" data-a="'+(portal?'loginC':'loginS')+'">'+x('入る','Enter','Vào')+'</button></div>'+demo;
@@ -1001,8 +1001,7 @@ function entry(){
   const h=location.hash;
   if(h==='#portal')return loginCard('portal');
   if(h==='#admin')return loginCard('admin');
-  const f='<h1>試作用の入口</h1><div class="auth-choice"><a href="#portal"><div><b>顧客ポータルのログイン</b><span>例: portal.example.com</span></div><i>→</i></a><a href="#admin"><div><b>管理画面のログイン</b><span>例: admin.example.com(社内のみ)</span></div><i>→</i></a></div><div class="auth-demo">試作版(ダミーデータ)</div>';
-  return authView(true,f,'');
+  return loginCard('admin');
 }
 function admin(){return '';}
 function render(){
