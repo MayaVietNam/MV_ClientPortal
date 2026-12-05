@@ -266,6 +266,7 @@ const packOf=o=>o.pack||defPack(o.country);
 /*SRV-END*/
 function fixPack(){const a=availPacks(form.country);if(a.length&&!a.includes(form.pack))form.pack=defPack(form.country);}
 const ST={
+  quoted:{code:'Q',label:'見積中(未発注)',cls:''},
   pending:{code:'0',label:'承認待ち',cls:'warn'},
   approved:{code:'1.1',label:'承認済・割当済(利用可)',cls:'info'},
   delivery:{code:'1.2',label:'デリバリー中',cls:'info'},
@@ -311,10 +312,10 @@ const cname=c=>{const x=CTM[c];return x?(S.lang==='vi'?x.vn:x.en):c;};
 const pname=p=>S.lang==='vi'?p.vn:p.en;
 const CU=()=>S.role==='customer';
 const tj=(ja,en,vi)=>CU()?T(en,vi):ja;
-const STL={pending:['Pending approval','Chờ duyệt'],approved:['Approved · Ready to use','Đã duyệt · Sẵn sàng sử dụng'],delivery:['In delivery','Đang giao hàng'],using:['In use','Đang sử dụng'],onsite:['On-site at your company','Đặt tại công ty bạn'],completed:['Completed','Hoàn tất'],returned:['Device returned','Đã trả thiết bị'],issued:['eSIM issued','Đã phát hành eSIM'],cancelled:['Cancelled','Đã hủy']};
+const STL={quoted:['Quotation','Báo giá'],pending:['Pending approval','Chờ duyệt'],approved:['Approved · Ready to use','Đã duyệt · Sẵn sàng sử dụng'],delivery:['In delivery','Đang giao hàng'],using:['In use','Đang sử dụng'],onsite:['On-site at your company','Đặt tại công ty bạn'],completed:['Completed','Hoàn tất'],returned:['Device returned','Đã trả thiết bị'],issued:['eSIM issued','Đã phát hành eSIM'],cancelled:['Cancelled','Đã hủy']};
 const langBar=()=>'<div class="acts" role="group" aria-label="Language">'+[['en','English'],['vi','Tiếng Việt']].map(x=>'<button class="sm '+(S.lang===x[0]?'on':'')+'" aria-pressed="'+(S.lang===x[0])+'" data-a="lang" data-id="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
 /*SRV-BEGIN*/
-const cust=id=>DB.customers.find(c=>c.id===id);
+const cust=id=>DB.customers.find(c=>c.id===id)||{id:String(id||''),name:String(id||'-'),type:'corporate',disc:0,email:''};
 const ord=id=>DB.orders.find(o=>o.id===id);
 const picked=()=>new Set(DB.orders.filter(o=>o.status==='pending').flatMap(o=>o.pick||[]));
 const heldIdle=cid=>{const pk=picked();return DB.devices.filter(d=>d.holder===cid&&d.state==='held'&&!pk.has(d.id));};
@@ -365,7 +366,7 @@ const add=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);retur
 const qu=o=>o.product==='esim'?'枚':'台';
 const planLabel=o=>findPlan(o.plan).ja;
 function calc(o,disc){
-  if(o.product==='esim'){const pl=findPlan(o.plan);const rate=pl.pb;const sub=rate*o.qty;const dp=0;const dsc=sub*dp/100,t0=sub-dsc,net=t0/1.1,vr=vatRate(o.cust),vat=vr===10?t0-net:net*vr/100,total=vr===10?t0:net+vat;return {days:pl.days,rate,list:pl.list,listSub:pl.list*o.qty,sub,dp,dsc,net,vat,total,plan:pl,vr};}
+  if(o.product==='esim'){const pl=findPlan(o.plan);const rate=pl.pb;const sub=rate*o.qty;const dp=0;const dsc=sub*dp/100,t0=sub-dsc,net=t0/1.1,vr=vatRate(o.cust),vat=vr===10?t0-net:net*vr/100,total=vr===10?t0:net+vat;return OV(o,{days:pl.days,rate,list:pl.list,listSub:pl.list*o.qty,sub,dp,dsc,net,vat,total,plan:pl,vr});}
   const LG=(o.legs&&o.legs.length>1)?legCalc(o):null;
   const days=LG?Math.max(1,LG.reduce((a,l)=>a+l.days,0)):Math.max(1,diff(o.start,o.end)+1);
   const pk=o.pack||defPack(o.country);
@@ -375,7 +376,14 @@ function calc(o,disc){
   const dsc=sub*dp/100,net=sub-dsc;
   const insA=o.ins==='day'?INS.day*days*o.qty:o.ins==='month'?INS.month*Math.ceil(days/30)*o.qty:0;
   const vr=vatRate(o.cust),vat=(net+insA)*vr/100;
-  return {days,rate,sub,dp,dsc,net,vat,ins:insA,total:net+insA+vat,legs:LG,monthly:isM(pk),blocks:Math.ceil(days/30),vr};
+  return OV(o,{days,rate,sub,dp,dsc,net,vat,ins:insA,total:net+insA+vat,legs:LG,monthly:isM(pk),blocks:Math.ceil(days/30),vr});
+}
+/* 社内が理由つきで決めた特別価格(税込の合計)。税込合計を固定し、VATと税抜をそこから逆算する。顧客からの注文では無視される */
+function OV(o,r){
+  if(o&&o.ovr&&isFinite(+o.ovr.total)&&+o.ovr.total>=0&&String(o.ovr.reason||'').trim().length>=3){
+    const T0=Math.round(+o.ovr.total),vr=r.vr||0;r.auto=r.total;r.ovr=true;r.total=T0;r.vat=T0*vr/(100+vr);r.net=T0-r.vat;r.sub=r.net;r.dsc=0;r.dp=0;r.ins=0;
+  }
+  return r;
 }
 /*SRV-END*/
 function mail(to,subject,body){DB.mails.unshift({t:new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),to,subject,body});}
@@ -428,7 +436,7 @@ function sync(type,o){
 function toast(m){S.toast=m;clearTimeout(toast.h);toast.h=setTimeout(()=>{S.toast='';render()},2600);}
 function pill(st,o){const s=ST[st];const own=o&&o.noDel&&st==='returned';
   const lab=own?(CU()?T('Completed','Hoàn tất'):'利用完了'):(CU()?T(STL[st][0],STL[st][1]):s.label);
-  const BR={pending:'b-red',approved:'b-soft',delivery:'b-soft',using:'b-solid',onsite:'b-solid',issued:'b-solid',completed:'b-soft',returned:'b-soft',cancelled:'b-gray'};
+  const BR={quoted:'b-gray',pending:'b-red',approved:'b-soft',delivery:'b-soft',using:'b-solid',onsite:'b-solid',issued:'b-solid',completed:'b-soft',returned:'b-soft',cancelled:'b-gray'};
   return '<span class="pill '+(CU()?(own?'b-soft':BR[st]||''):(own?'ok':s.cls))+'">'+(CU()?'':s.code+' ')+lab+'</span>';}
 function tbl(h,rows){return '<div class="scroll"><table><thead><tr>'+h.map(x=>'<th'+(x[0]==='#'?' class="num"':'')+'>'+esc(x.replace(/^#/,''))+'</th>').join('')+'</tr></thead><tbody>'+(rows.join('')||'<tr><td colspan="'+h.length+'" class="muted">'+tj('該当なし','None','Không có')+'</td></tr>')+'</tbody></table></div>';}
 function btn(a,id,label,cls){return '<button class="sm '+(cls||'')+'" data-a="'+a+'" data-id="'+esc(id)+'">'+label+'</button>';}
@@ -436,7 +444,6 @@ function btn(a,id,label,cls){return '<button class="sm '+(cls||'')+'" data-a="'+
 /* ---------- actions ---------- */
 const A={
   loginC(){S.role='customer';S.cust=document.getElementById('loginCust').value;S.tab='order';},
-  loginA(id){S.role=id;S.tab='dash';},
   logout(){endSession('');},
   addLeg(){const L=form.legs.length?form.legs[form.legs.length-1]:{end:form.end,country:form.country};const c=(CT.map(r=>r[0]).find(x=>x!==L.country)||'TH'),a=availPacks(c);form.legs.push({country:c,pack:defPack(c),start:L.end,end:add(L.end,2)});},
   delLeg(id){form.legs.splice(+id,1);},
@@ -446,7 +453,7 @@ const A={
   delBlock(id){if(form.blocks.length>1)form.blocks.splice(+id,1);},
   hfClear(){S.hf={prod:'all',st:'all',q:'',d1:'',d2:'',o:S.hf.o,pg:0,sl:''};},
   hPage(id){const cur=S.hf.pg||0,to=id==='next'?cur+1:id==='prev'?cur-1:Number(id);if(!(to>=0))return;S.hf.sl=to>cur?'next':to<cur?'prev':'';S.hf.pg=to;},
-  tab(id){S.tab=id;if(id==='history'||id==='account')pull();},
+  tab(id){S.tab=id;if(S.role&&S.role!=='customer'&&id!=='neworder'&&S.px){S.px=null;S.cust=null;}if(id==='history'||id==='account'||(S.role&&S.role!=='customer'))pull();},
   filter(id){S.filter=id;},
   quote(id){S.modal={type:'quote',id};},
   close(){S.modal=null;},
@@ -458,7 +465,8 @@ const A={
     }else{
       form.blocks.forEach((b,i)=>{const m=bErr(b);if(m)err.push((form.blocks.length>1?T('Order ','Đơn ')+(i+1)+': ':'')+m);});
     }
-    if(!/^\S+@\S+\.\S+$/.test(form.email))err.push(T('Please enter a valid email address','Vui lòng nhập email hợp lệ'));
+    if(S.px?(form.email&&!/^\S+@\S+\.\S+$/.test(form.email)):!/^\S+@\S+\.\S+$/.test(form.email))err.push(T('Please enter a valid email address','Vui lòng nhập email hợp lệ'));
+    if(S.px&&S.px.ovr){const ot=Number(S.px.ovrTotal);if(!(S.px.ovrTotal!==''&&isFinite(ot)&&ot>=0&&Math.floor(ot)===ot))err.push('特別価格は、0以上の整数(VND・税込)で入力してください');if(String(S.px.ovrWhy||'').trim().length<3)err.push('特別価格にする理由を入力してください(3文字以上)');}
     if(err.length){toast(err[0]);return;}
     if(go!=='go'){S.modal={type:'confirmOrder'};return;}
     S.modal=null;
@@ -474,35 +482,19 @@ const A={
         o={id,cust:S.cust,country:b.country,pack:b.pack,qty:Q,start:b.start,status:'pending',devs:[],created:TODAY,createdAt:nowStamp(),quote:qno(),note:b.note.trim(),product:'wifi',email:form.email.trim(),end:b.end,addr:b.addr.trim()||'(自社保有端末を使用)',rname:dl?b.rname.trim():'',rphone:dl?b.rphone.trim():'',noDel:HLD&&!dl,pick:HLD?b.sel.slice():[],ins:b.ins,users:HLD?Object.fromEntries(b.sel.filter(x=>uname(b.users,x)).map(x=>[x,uname(b.users,x)])):{},extra:HLD?(+b.extra||0):Q,activated:false};
         const L=bLegs(b);if(L){const sp=legsSpan(L);o.legs=L;o.start=sp.start;o.end=sp.end;}
       }
+      if(S.px&&S.px.quote){o.asQuote=true;o.status='quoted';}
+      if(S.px){o.src=S.px.src||'other';if(S.px.ovr)o.ovr={total:Math.round(Number(S.px.ovrTotal)),reason:String(S.px.ovrWhy||'').trim().slice(0,200)};}
       DB.orders.push(o);sync('order',o);
-      const c=cust(S.cust),M=newOrderMails(o);mail('社内(STAFF_MAILS)',M.staff.subject,M.staff.body);mail(o.email||c.email,M.cus.subject,M.cus.body);
+      const c=cust(S.cust),M=newOrderMails(o);if(!o.asQuote){mail('社内(STAFF_MAILS)',M.staff.subject,M.staff.body);mail(o.email||c.email,M.cus.subject,M.cus.body);}
     });
     const n=list.length;
-    form.note='';form.blocks=[newBlock()];S.tab='history';setTimeout(pull,3500);setTimeout(pull,10000);
+    form.note='';form.blocks=[newBlock()];const PXQ=!!(S.px&&S.px.quote),PXD=!!S.px;if(PXD){S.px=null;S.cust=null;form.email='';}S.tab=PXD?'orders':'history';setTimeout(pull,3500);setTimeout(pull,10000);if(PXD){toast(PXQ?'見積を登録しました。数秒後に注文一覧に出ます。一覧の「見積」からPDFを作って顧客に送ってください':'注文を登録しました('+n+'件)。見積番号は、数秒後に注文一覧に反映されます');render();return;}
     toast(n>1?T(n+' order requests sent. You will receive a confirmation email once each is approved.','Đã gửi '+n+' yêu cầu đặt hàng. Bạn sẽ nhận email xác nhận khi từng đơn được duyệt.'):T('Order request sent. You will receive a confirmation email once it is approved.','Đã gửi yêu cầu đặt hàng. Bạn sẽ nhận email xác nhận khi đơn được duyệt.'));
-  },
-  approve(id){
-    if(ord(id).product==='esim'){const e=ord(id);e.status='issued';mail(e.email,'【eSIM発行】'+id,cust(e.cust).name+' 様\nご注文のeSIM('+e.qty+'枚 / '+planLabel(e)+')を発行しました。\nQRコードを本メールに添付します(試作では省略)。\n見積番号: '+e.quote);toast('eSIMを発行しました。QRコード付きのメールを顧客へ送信(試作ではメール欄に記録)');return;}
-    const o=ord(id),own=(o.pick||[]).map(dv).filter(d=>d&&d.state==='held'&&d.holder===o.cust),need=o.qty-own.length,free=DB.devices.filter(d=>d.state==='stock');
-    if(free.length<need){toast('在庫が足りません(在庫 '+free.length+'台 / 追加で必要 '+need+'台)');return;}
-    o.devs=own.concat(free.slice(0,need)).map(d=>d.id);
-    o.devs.forEach(d=>{const dv=DB.devices.find(x=>x.id===d);dv.state='renting';dv.order=id;});
-    o.noDel=need===0;o.activated=false;o.status=need?'delivery':'approved';
-    mail(cust(o.cust).email,'【ご注文確定】'+id,cust(o.cust).name+' 様\nご注文を確定しました。\n'+(need?'お届け予定日: '+o.start+'\n追加でお届けする台数: '+need+'台(貴社保有端末 '+own.length+'台は配送不要)':'貴社保有の端末をご利用ください(配送はありません)。')+'\n台数: '+o.qty+'台\n見積番号: '+o.quote);
-    toast('承認しました。確定メールを顧客へ送信(試作では下の「メール」に記録)');
   },
   cancel(id){const o=ord(id);if(o&&o.status==='pending')S.modal={type:'cancelOrder',id};},
   cancelGo(id){const o=ord(id);S.modal=null;if(!o||o.status!=='pending'){toast(T('This order can no longer be cancelled here. Please contact us.','Đơn này không thể hủy tại đây. Vui lòng liên hệ chúng tôi.'));return;}o.status='cancelled';o.note=(o.note?o.note+' ':'')+'[Cancelled by customer]';sync('status',o);toast(T('Order cancelled.','Đã hủy đơn hàng.'));},
-  reject(id){ord(id).status='cancelled';mail(cust(ord(id).cust).email,'【ご注文について】'+id,'申し訳ありませんが、ご注文をお受けできませんでした。');},
-  start(id){ord(id).status='using';},
-  complete(id){const o=ord(id);o.status='completed';if(o.noDel)(o.devs||[]).forEach(d=>{const x=DB.devices.find(y=>y.id===d);if(x){x.state=x.holder===o.cust?'held':'stock';x.order=null;}});},
-  activate(id){const o=ord(id);o.activated=true;mail(cust(o.cust).email,'【端末を有効化しました】'+id,cust(o.cust).name+' 様\n以下の端末の利用を有効化しました。\n'+imeiList(o.devs)+'\n利用期間: '+o.start+' 〜 '+o.end);toast('端末を有効化しました。顧客へ通知メールを送信(試作では「メール」に記録)');},
-  toOnsite(id){const o=ord(id);o.status='onsite';o.devs.forEach(d=>DB.devices.find(x=>x.id===d).state='onsite');},
-  ret(id){const o=ord(id);o.status='returned';o.devs.forEach(d=>{const dv=DB.devices.find(x=>x.id===d);dv.state=dv.holder===o.cust?'held':'stock';dv.order=null;});},
-  dev(id){const d=DB.devices.find(x=>x.id===id);d.state=d.state==='repair'?'stock':'repair';},
   reset(){location.reload();}
 };
-['approve','reject','start','complete','ret','toOnsite','activate'].forEach(n=>{const f=A[n];A[n]=function(id){f.apply(this,arguments);const o=ord(id);if(o)sync('status',o);};});
 
 /* ---- 保存した注文の読み戻し(再読み込みしても消えない) ---- */
 function resetDevices(){DB.devices.forEach(d=>{d.state=d.holder?'held':(d.state==='repair'?'repair':'stock');d.order=null;});}
@@ -530,24 +522,27 @@ function cleanOrder(o){
     r.note=txt(o.note,1000);r.addr=txt(o.addr,500);r.rname=txt(o.rname,100);r.rphone=txt(o.rphone,40);
     r.email=txt(o.email,120);if(r.email&&!/^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/.test(r.email))return null;
     r.noDel=o.noDel===true;
+    if(o.src!=null)r.src=['zalo','phone','email','other'].indexOf(o.src)>=0?o.src:'other';
+    if(o.ovr!=null){const ot=Number(o.ovr.total),ow=txt(o.ovr.reason,200).trim();if(!(isFinite(ot)&&ot>=0&&ot<=1e10&&Math.floor(ot)===ot)||ow.length<3)return null;r.ovr={total:ot,reason:ow};}
     if(o.pick!=null){if(!Array.isArray(o.pick)||o.pick.length>50||o.pick.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pick=o.pick.slice();}
     if(o.users!=null){if(typeof o.users!=='object'||Array.isArray(o.users))return null;r.users={};for(const k in o.users){if(!RE_DEV.test(k))return null;r.users[k]=txt(o.users[k],60);}}
     if(o.legs!=null){if(!Array.isArray(o.legs)||o.legs.length>10)return null;r.legs=[];for(const l of o.legs){if(!l||!code(l.country)||!code(l.pack)||!date(l.start)||!date(l.end))return null;r.legs.push({country:l.country,pack:l.pack,start:l.start,end:l.end});}}
     return r;
   }catch(_){return null;}
 }
+/* 社内: 本物の顧客・端末(シート)を画面のデータに取り込む。サーバーから来た値は形式を検査し、合わないものは捨てる */
 let pulling=false;
 async function pull(){
   if(!ORDER_HOOK.url||pulling)return;pulling=true;
   try{
     if(sessExpired())return;
-    const r=await fetch(ORDER_HOOK.url+'?action=list&'+(S.sess?'s='+encodeURIComponent(S.sess):'token='+encodeURIComponent(ORDER_HOOK.token)+(S.cust?'&cust='+encodeURIComponent(S.cust):'')));
+    const r=await fetch(ORDER_HOOK.url+'?action=list&'+(S.sess?'s='+encodeURIComponent(S.sess):'token='+encodeURIComponent(ORDER_HOOK.token)+(S.cust&&!S.px?'&cust='+encodeURIComponent(S.cust):'')));
     const j=await r.json();if(!j.ok){if(j.error==='auth'&&S.sess)endSession(T('Your session has expired. Please log in again.','Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'));return;}
     if(j.profile&&S.cust){MSTS[S.cust]=j.profile.vat||'';VATR[S.cust]=j.profile.vatRate;if(OTP_MODE){CINFO[S.cust]={addr:j.profile.addr||'-',contact:j.profile.contact||'-',phone:j.profile.phone||'-'};}}
     if(OTP_MODE&&Array.isArray(j.devices)&&S.cust){DB.devices=j.devices.filter(d=>d&&RE_DEV.test(String(d.id))).map(d=>({id:String(d.id),model:'Pocket Wi-Fi',imei:String(d.imei||'').replace(/[^0-9A-Za-z]/g,'')||'-',state:d.own?'held':'stock',holder:d.own?S.cust:undefined,order:null}));}
     const m=new Map(DB.orders.map(o=>[o.id,o]));
     j.rows.forEach(row=>{let o;try{o=cleanOrder(JSON.parse(row.raw));}catch(_){return;}
-      if(!o)return;if(STL[row.status])o.status=row.status;o.activated=(row.activated==='Done'||row.activated==='済');const dv2=(row.devs||[]).filter(x=>RE_DEV.test(x));if(dv2.length)o.devs=dv2;m.set(o.id,o);});
+      if(!o)return;if(row.status==='quoted'&&S.sess)return;if(STL[row.status])o.status=row.status;o.activated=(row.activated==='Done'||row.activated==='済');const dv2=(row.devs||[]).filter(x=>RE_DEV.test(x));if(dv2.length)o.devs=dv2;m.set(o.id,o);});
     DB.orders=[...m.values()];
     resetDevices();
     DB.orders.forEach(o=>{if(o.product==='esim'||!o.devs||!o.devs.length)return;const st=o.status==='completed'?(o.noDel?null:'renting'):{delivery:'renting',approved:'renting',using:'renting',onsite:'onsite'}[o.status];if(st)o.devs.forEach(id=>{const d=dv(id);if(d){d.state=st;d.order=o.id;}});});
@@ -561,10 +556,15 @@ document.addEventListener('click',e=>{
   if(t.dataset.a==='copyq'){copyQuote();}
   if(t.dataset.a==='xlsx'){exportXlsx();}
   if(t.dataset.a==='pdf'){exportPdf();}
+  if(t.dataset.a==='stpdf'){exportStmt();}
 });
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.stm!==undefined&&S.st&&/^adj[LA]:/.test(el.dataset.stm))setTimeout(render,0);});
 document.addEventListener('input',e=>{
   const el=e.target;
+  if(el.dataset.stm!==undefined&&S.st){const k=el.dataset.stm;if(k==='cust'||k==='month'){S.st[k]=el.value;render();}else{const m=k.match(/^adj([LA]):(\d+)$/);if(m&&S.st.adj[+m[2]])S.st.adj[+m[2]][m[1]==='L'?'l':'a']=el.value;}return;}
   if(el.dataset.q!==undefined){S.q=el.value;render();const n=document.getElementById('q');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
+  if(el.dataset.pxpre!==undefined){S.pxPre=S.pxPre||{cust:'',src:'zalo'};S.pxPre[el.dataset.pxpre]=el.value;return;}
+  if(el.dataset.px!==undefined&&S.px){S.px[el.dataset.px]=el.type==='checkbox'?el.checked:el.value;if(el.type==='checkbox')render();return;}
   if(el.dataset.hq!==undefined){S.hf.q=el.value;S.hf.pg=0;render();const n=document.getElementById('hq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
   if(el.dataset.hd1!==undefined){S.hf.d1=el.value;S.hf.pg=0;render();return;}
   if(el.dataset.hd2!==undefined){S.hf.d2=el.value;S.hf.pg=0;render();return;}
@@ -751,8 +751,8 @@ function loginView(){
   '<button data-a="loginA" data-id="accounting">経理(注文・顧客・メールのみ)</button></div></div></div>';
 }
 const ROLE_LABEL={admin:'管理者',staff:'スタッフ',accounting:'経理',customer:'顧客'};
-const NAV=[['OPERATIONS',[['dash','概要'],['orders','注文'],['cust','顧客・割引'],['dev','Wi-Fi端末'],['sim','SIM'],['logi','デリバリー・回収']]],['SALES AND DOCUMENTS',[['quotes','見積'],['mail','メール']]]];
-const TITLES={dash:['概要','今日の状況と、対応が必要なものをまとめています。'],orders:['注文','1つの注文に複数のレンタル行があります。ボタンで状態を進めます。'],cust:['顧客・割引','顧客ごとのログインIDと割引率を1か所で管理します。'],dev:['Wi-Fi端末','端末の状態は、注文のステータスとは別に持ちます。'],sim:['SIM','SIMと端末の紐付け、有効期限。'],logi:['デリバリー・回収','今後の配送と回収予定。先方設置中は回収対象外です。'],quotes:['見積','発行済みの見積書。発行時点の価格を保持します。'],mail:['メール','本番で送るメールの記録です。']};
+const NAV=[];
+const TITLES={};
 const TITLES_C=()=>({order:[T('New order','Đặt hàng mới'),T('Send an order request. MAYA VIETNAM will review and confirm it.','Gửi yêu cầu đặt hàng. MAYA VIETNAM sẽ xem xét và xác nhận.')],history:[T('Order history','Lịch sử đơn hàng'),T('Check the status of your orders and view quotations.','Xem trạng thái đơn hàng và báo giá.')],account:[T('Company info & devices','Thông tin công ty & thiết bị'),T('Your registered details and the devices currently with you.','Thông tin đăng ký của công ty và các thiết bị đang giữ.')]});
 function shell(inner){
   const cu=S.role==='customer';
@@ -765,7 +765,7 @@ function shell(inner){
   return '<div class="app"><aside class="side"><div class="sbrand"><img class="sl" src="'+LG_S+'" alt="ez - Everything\'s easier">MAYA VIETNAM<small>'+(cu?'CUSTOMER PORTAL':'SALE MANAGEMENT')+'</small></div>'+
   (cu?'<button class="newo '+(S.tab==='order'?'on':'')+'" data-a="tab" data-id="order">'+T('+ New order','+ Đặt hàng mới')+'</button>':'')+
   '<div class="snav">'+nav+'</div><div class="sfoot">'+(cu?'<div style="margin-bottom:8px">'+langBar()+'</div>':'')+'<div><b>'+esc(who)+'</b><br>'+(cu?T('Customer','Khách hàng')+(OTP_MODE?'':' / '+T('Demo date ','Ngày demo ')+TODAY):ROLE_LABEL[S.role]+' / デモ日付 '+TODAY)+'</div><button class="sm" data-a="logout">'+(cu?T('Log out','Đăng xuất'):'ログアウト')+'</button></div></aside>'+
-  '<main><div class="mhead"><h1>'+t[0]+'</h1><p>'+t[1]+'</p></div><div class="mbody">'+(OTP_MODE?'':'<div class="demo">'+(cu?T('Prototype with dummy data. Actions here are not shared with anyone else.','Bản thử nghiệm với dữ liệu giả. Thao tác ở đây không được chia sẻ với người khác.'):'ダミーデータの試作版。ここでの操作は他の人には共有されません。')+'</div>')+inner+'</div></main></div>';
+  '<main><div class="mhead"><h1>'+t[0]+'</h1><p>'+t[1]+'</p></div><div class="mbody">'+(OTP_MODE?'':S.admin?'<div class="demo" style="background:#e8f3ec;color:#1d5a34">本物のデータにつながっています(注文・顧客・端末は、Googleスプレッドシートの内容です)。操作はそのまま反映されます。</div>':'<div class="demo">'+(cu?T('Prototype with dummy data. Actions here are not shared with anyone else.','Bản thử nghiệm với dữ liệu giả. Thao tác ở đây không được chia sẻ với người khác.'):'ダミーデータの試作版。ここでの操作は他の人には共有されません。')+'</div>')+inner+'</div></main></div>';
 }
 /* customer portal */
 function portal(){
@@ -813,91 +813,14 @@ function vAccount(){
   '<div class="card"><h2 style="margin-bottom:12px">'+T('Company information','Thông tin công ty')+'</h2><dl class="kv"><dt>'+T('Company name','Tên công ty')+'</dt><dd>'+esc(c.name)+'</dd><dt>'+(S.sess?T('Login email','Email đăng nhập'):T('Login ID','ID đăng nhập'))+'</dt><dd class="mono">'+(a?a.id:(S.sess?esc(S.otp&&S.otp.email||c.email):'-'))+'</dd><dt>'+T('Type','Loại')+'</dt><dd>'+(c.type==='corporate'?T('Corporate','Doanh nghiệp'):T('Individual','Cá nhân'))+'</dd><dt>'+T('VAT No. (Tax ID / MST)','Mã số thuế VAT (MST)')+'</dt><dd class="mono">'+(MSTS[c.id]||'-')+'</dd><dt>'+T('VAT rate','Thuế suất VAT')+'</dt><dd>'+vatLbl(c.id)+'</dd><dt>'+T('Contact person','Người liên hệ')+'</dt><dd>'+esc(i.contact)+'</dd><dt>'+T('Phone','Điện thoại')+'</dt><dd>'+esc(i.phone)+'</dd><dt>Email</dt><dd>'+esc(c.email)+'</dd><dt>'+T('Address','Địa chỉ')+'</dt><dd>'+esc(i.addr)+'</dd><dt>'+T('Wi-Fi rental discount','Chiết khấu thuê Wi-Fi')+'</dt><dd>'+c.disc+'%</dd></dl><p class="muted small" style="margin:12px 0 0">'+T('To change registered details, please contact MAYA VIETNAM.','Để thay đổi thông tin đăng ký, vui lòng liên hệ MAYA VIETNAM.')+'</p></div>'+
   '<div><h2 style="margin-bottom:8px">'+T('Devices currently with you','Thiết bị đang giữ')+'</h2>'+tbl([T('Device','Thiết bị'),T('Model','Mẫu'),'IMEI',T('SIM number','Số SIM'),T('Order','Đơn hàng'),T('Status','Trạng thái'),T('Return due','Hạn trả')],rows)+'<p class="muted small" style="margin:8px 0 0">'+T('The IMEI is used to report a lost or stolen device. Only your own devices are shown.','IMEI dùng để báo mất hoặc bị đánh cắp thiết bị. Chỉ hiển thị thiết bị của công ty bạn.')+'</p></div></div>';
 }
-/* admin */
-function admin(){
-  const r=S.role;
-  const ok=['dash','orders','cust','dev','sim','logi','quotes','mail'].includes(S.tab)&&!(r==='accounting'&&['dev','sim','logi'].includes(S.tab));
-  if(!ok)S.tab='dash';
-  const fn={dash:vDash,orders:vOrders,cust:vCust,dev:vDev,sim:vSim,logi:vLogi,quotes:vQuotes,mail:vMail}[S.tab];
-  return shell(fn());
-}
-function logistics(){
-  const dl=DB.orders.filter(o=>o.product!=='esim'&&((o.status==='pending'&&!covered(o))||o.status==='delivery')&&diff(TODAY,o.start)<=7).sort((a,b)=>a.start.localeCompare(b.start));
-  const col=DB.orders.filter(o=>['using','completed'].includes(o.status)&&!o.noDel&&(o.status==='completed'||diff(TODAY,o.end)<=3)).sort((a,b)=>a.end.localeCompare(b.end));
-  const on=DB.orders.filter(o=>o.status==='onsite');
-  return {dl,col,on,overdue:col.filter(o=>o.end<TODAY||o.status==='completed')};
-}
-function vDash(){
-  const L=logistics(),stock=DB.devices.filter(d=>d.state==='stock').length;
-  const pend=DB.orders.filter(o=>o.status==='pending');
-  return '<div class="stack"><div class="grid g4">'+
-  '<div class="card kpi"><b>'+pend.length+'</b><span>承認待ちの注文</span></div>'+
-  '<div class="card kpi"><b>'+L.dl.length+'</b><span>7日以内のデリバリー</span></div>'+
-  '<div class="card kpi '+(L.overdue.length?'alert':'')+'"><b>'+L.overdue.length+'</b><span>回収遅れ(先方設置は除外)</span></div>'+
-  '<div class="card kpi"><b>'+stock+' / '+DB.devices.length+'</b><span>在庫端末 / 総数</span></div></div>'+
-  '<div class="card"><h2>今日やること</h2><ul class="todo">'+
-  (pend.map(o=>'<li>承認待ち: <b>'+o.id+'</b> '+esc(cust(o.cust).name)+'('+o.qty+'台)'+' '+btn('tab','orders','注文へ')+'</li>').join('')||'')+
-  (L.overdue.map(o=>'<li>回収遅れ: <b>'+o.id+'</b> '+esc(cust(o.cust).name)+'(終了 '+o.end+')</li>').join(''))+
-  (L.dl.filter(o=>o.start<=TODAY).map(o=>'<li>本日デリバリー: <b>'+o.id+'</b></li>').join(''))+
-  '</ul></div>'+
-  '<div class="card"><h2>この試作で確かめたいこと</h2><ul class="todo"><li>顧客ポータルで注文 → 管理画面で承認 → 顧客側のステータスが変わる、の流れ</li><li>企業の「先方設置中」は、回収遅れに数えない</li><li>役割(管理者/スタッフ/経理)で、見えるタブと割引の変更権限が変わる</li></ul></div></div>';
-}
+/* admin(公開版では使わない) */
 function devLineC(o){
   const ids=o.devs.length?o.devs:(o.pick||[]);if(!ids.length)return '';
   const st=o.devs.length&&['approved','delivery','using'].includes(o.status)?' · <b>'+(o.activated?T('Activated','Đã kích hoạt'):T('Waiting for activation','Chờ kích hoạt'))+'</b>':'';
   return '<div class="muted small" style="margin-top:4px">'+(o.devs.length?T('Devices','Thiết bị'):T('Selected devices','Thiết bị đã chọn'))+': '+ids.map(id=>'<span class="mono">'+id+' · IMEI '+(dv(id)||{imei:'-'}).imei+'</span>'+(uname(o.users,id)?' ('+esc(uname(o.users,id))+')':'')).join(', ')+st+'</div>';
 }
-function devCell(o){
-  if(o.devs.length)return o.devs.map(id=>id+'<div class="small muted">'+(dv(id)||{imei:'-'}).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join('')+(['approved','delivery','using'].includes(o.status)&&o.product!=='esim'?'<span class="pill '+(o.activated?'ok':'warn')+'">'+(o.activated?'有効化済':'要有効化')+'</span>':'');
-  if(o.status==='pending'&&o.product!=='esim')return (o.pick&&o.pick.length?'指定: '+o.pick.map(id=>id+'<div class="small muted">'+(dv(id)||{imei:'-'}).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join(''):'')+(covered(o)?'<span class="pill ok">配送不要(自社保有)</span>':(o.extra?'<span class="pill warn">配送必要(追加 '+o.extra+'台)</span>':''));
-  return '-';
-}
-function actionsFor(o){
-  const a=[];
-  if(o.product!=='esim'&&['approved','delivery','using'].includes(o.status)&&!o.activated)a.push(btn('activate',o.id,'端末を有効化','pri'));
-  if(o.status==='pending'){a.push(btn('approve',o.id,'承認','pri'),btn('reject',o.id,'却下','bad'));}
-  if(o.status==='delivery')a.push(btn('start',o.id,'デリバリー完了'));
-  if(o.status==='approved')a.push(btn('start',o.id,'利用開始'));
-  if(o.status==='using'){const c=cust(o.cust);if(c.type==='corporate')a.push(btn('toOnsite',o.id,'先方設置へ'));a.push(btn('complete',o.id,'利用終了'));}
-  if(o.status==='completed'&&!o.noDel)a.push(btn('ret',o.id,'端末返却受領'));
-  if(o.status==='onsite')a.push(btn('ret',o.id,'回収'));
-  a.push(btn('quote',o.id,'見積'));
-  return '<div class="acts">'+a.join('')+'</div>';
-}
-function vOrders(){
-  const f=S.filter,q=S.q.trim().toLowerCase();
-  const list=DB.orders.filter(o=>(f==='all'||(f==='open'?['pending','approved','delivery','using','onsite','completed'].includes(o.status):o.status===f))&&(!q||(o.id+' '+cust(o.cust).name+' '+o.devs.join(' ')).toLowerCase().includes(q))).sort((a,b)=>b.id.localeCompare(a.id));
-  const opts=[['all','すべての状態'],['open','進行中']].concat(Object.keys(ST).map(k=>[k,ST[k].code+' '+ST[k].label]));
-  const head=['','注文番号','顧客','端末','#合計(税込)','期間','状態','操作'].map(x=>'<th'+(x[0]==='#'?' class="num"':'')+'>'+x.replace(/^#/,'')+'</th>').join('');
-  const rows=list.map(o=>'<tr><td style="width:34px"><input type="checkbox" aria-label="選択"></td><td><span class="mono">'+o.id+'</span><div class="small muted">'+o.created+'</div></td><td><b>'+esc(cust(o.cust).name)+'</b><div class="small muted">'+(o.product==='esim'?'eSIM':'Wi-Fi '+packsTxt(o,1)+(o.ins&&o.ins!=='none'?'+保険':''))+' / '+legTxt(o,cj)+' / '+o.qty+qu(o)+'</div></td><td class="mono">'+devCell(o)+'</td><td class="num"><b>'+vnd(calc(o).total)+'</b></td><td class="small">'+o.start+'<br>〜 '+o.end+'</td><td>'+pill(o.status,o)+'</td><td>'+actionsFor(o)+'</td></tr>').join('');
-  return '<div class="stack"><div class="tools"><input id="q" data-q type="search" placeholder="注文番号・顧客・端末で検索" value="'+esc(S.q)+'" aria-label="検索"><select data-st aria-label="状態で絞り込み">'+opts.map(o=>'<option value="'+o[0]+'"'+(f===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div>'+
-  '<div class="scroll"><table style="min-width:860px"><thead><tr>'+head+'</tr></thead><tbody>'+(rows||'<tr><td colspan="8" class="muted">該当なし</td></tr>')+'</tbody></table></div></div>';
-}
-function vCust(){
-  const can=S.role==='admin';
-  return '<div class="stack">'+tbl(['顧客','Tax ID','ログインID','区分','割引率','メール','#進行中の注文','操作'],DB.customers.map(c=>{const a=DB.acc.find(x=>x.cust===c.id);return '<tr><td>'+esc(c.name)+'</td><td class="mono">'+(MSTS[c.id]||'-')+'</td><td class="mono">'+(a?a.id:'-')+'</td><td>'+(c.type==='corporate'?'企業':'個人')+'</td><td>'+(can?'<select data-disc="'+c.id+'" style="width:90px">'+[0,5,10,15,20].map(v=>'<option'+(c.disc===v?' selected':'')+' value="'+v+'">'+v+'%</option>').join('')+'</select>':c.disc+'%')+'</td><td class="small">'+esc(c.email)+'</td><td class="num">'+DB.orders.filter(o=>o.cust===c.id&&['pending','approved','delivery','using','onsite','completed'].includes(o.status)).length+'</td><td>'+(can?btn('reissue',c.id,'パスワード再発行'):'')+'</td></tr>';}))+
-  '<p class="muted small" style="margin:0">割引率とログインIDは1か所だけで管理します(現在の表計算では割引が3か所に分かれています)。'+(can?'':'割引の変更とパスワード再発行は管理者のみ。')+'</p></div>';
-}
-function vDev(){
-  return '<div class="stack"><p class="muted small" style="margin:0">端末の状態は、注文のステータスとは別に持ちます。</p>'+tbl(['端末','モデル','IMEI','状態','紐付く注文','操作'],DB.devices.map(d=>{const s=DEV[d.state];return '<tr><td class="mono">'+d.id+'</td><td>'+d.model+'</td><td class="mono">'+d.imei+'</td><td><span class="pill '+s[1]+'">'+s[0]+'</span>'+(d.holder?'<div class="small muted">保有: '+esc(cust(d.holder).name)+'</div>':'')+'</td><td class="mono">'+(d.order||'-')+'</td><td>'+(d.state==='stock'?btn('dev',d.id,'故障にする'):d.state==='repair'?btn('dev',d.id,'在庫に戻す'):'')+'</td></tr>';}))+'</div>';
-}
-function vSim(){
-  return tbl(['SIM','番号','キャリア','有効期限','紐付く端末'],DB.sims.map(s=>'<tr><td class="mono">'+s.id+'</td><td class="mono">'+s.no+'</td><td>'+s.carrier+'</td><td>'+s.exp+'</td><td class="mono">'+s.dev+'</td></tr>'));
-}
-function vLogi(){
-  const L=logistics();
-  const row=(o,kind)=>{const late=kind==='col'&&o.end<TODAY;return '<tr><td class="mono">'+o.id+'</td><td>'+esc(cust(o.cust).name)+'</td><td>'+o.qty+'台</td><td>'+(kind==='dl'?o.start:o.end)+(late?' <span class="pill bad">遅れ</span>':'')+'</td><td>'+pill(o.status,o)+'</td><td>'+actionsFor(o)+'</td></tr>';};
-  return '<div class="stack"><div><h2 style="margin-bottom:8px">今後7日のデリバリー</h2>'+tbl(['注文','顧客','台数','配送日','状態','操作'],L.dl.map(o=>row(o,'dl')))+'</div>'+
-  '<div><h2 style="margin-bottom:8px">回収予定(3日以内・遅れ)</h2>'+tbl(['注文','顧客','台数','返却日','状態','操作'],L.col.map(o=>row(o,'col')))+'</div>'+
-  '<div><h2 style="margin-bottom:8px">先方設置中(回収対象外)</h2>'+tbl(['注文','顧客','台数','終了予定','状態','操作'],L.on.map(o=>row(o,'on')))+'</div></div>';
-}
-function vQuotes(){
-  return tbl(['見積番号','注文','顧客','発行日','有効期限','#合計(税込)','操作'],DB.orders.slice().sort((a,b)=>b.quote.localeCompare(a.quote)).map(o=>'<tr><td class="mono">'+o.quote+'</td><td class="mono">'+o.id+'</td><td>'+esc(cust(o.cust).name)+'</td><td>'+o.created+'</td><td>'+day(diff(TODAY,o.created)+14)+'</td><td class="num">'+vnd(calc(o).total)+'</td><td>'+btn('quote',o.id,'表示')+'</td></tr>'));
-}
-function vMail(){
-  return '<div class="stack"><p class="muted small" style="margin:0">本番では実際にメールを送ります。ここでは送るはずだった内容を記録します。</p>'+
-  (DB.mails.map(m=>'<div class="card stack"><div class="small muted">'+m.t+' → '+esc(m.to)+'</div><b>'+esc(m.subject)+'</b><div class="mail">'+esc(m.body)+'</div></div>').join('')||'<div class="card muted">まだメールはありません。顧客ポータルから注文するか、承認すると記録されます。</div>')+'</div>';
-}
+/* ---- 月次 利用実績確認書(Post-pay 向け。税務上の請求書ではない) ---- */
+const ST_OK=['approved','delivery','using','onsite','completed','returned','issued'];
 function confirmHtml(){
   const E=form.product==='esim',HLD=!E&&isHolder(S.cust);
   const row=(a,b)=>'<tr><td class="muted" style="padding:4px 12px 4px 0">'+a+'</td><td><b>'+esc(String(b))+'</b></td></tr>';
@@ -946,7 +869,7 @@ function quoteDoc(o){
 <div class="sec">${E?'1. Bảng giá eSIM <span class="en" style="font-weight:400">/ eSIM price list</span>':'1. Bảng giá WiFi / Pocket WiFi <span class="en" style="font-weight:400">/ Pocket WiFi</span>'}</div>
 <table><thead><tr><th>STT<br><i>No.</i></th><th>Quốc gia<br><i>Country</i></th><th>Dung lượng<br><i>Package</i></th><th>SL<br><i>Qty</i></th><th>Thời gian SD<br><i>Period</i></th><th>Số ngày<br><i>Days</i></th><th>Đơn giá<br><i>Price</i></th><th>Giảm giá<br><i>Discount</i></th><th>Bảo hiểm<br><i>Insurance</i></th><th>Thành tiền<br><i>Amount</i></th><th>Ghi chú<br><i>Note</i></th></tr></thead>
 <tbody>${''}<tr><td>1</td><td>${cvn(o.country)[0]}<br><span class="en">${cvn(o.country)[1]}</span></td><td style="text-align:left">${E?k.plan.gb+' / '+k.plan.days+' ngày<br><span class="en">'+k.plan.gb+' data / '+k.plan.days+' days</span>':qPack(packOf(o))[0]+'<br><span class="en">'+qPack(packOf(o))[1]+'</span>'}</td><td>${o.qty}</td><td><b>${o.start}<br>~<br>${o.end}</b></td><td>${k.days}</td><td>${vn(k.rate)}${E?'/eSIM':(k.monthly?'/30 ngày':'/ngày')}</td><td>${k.dp?'-'+vn(k.dsc)+'<br>('+k.dp+'%)':'—'}</td><td>${insShort(o)}</td><td class="r"><b>${vn(net)}</b></td><td>—</td></tr></tbody></table>
-<div style="margin-top:8px"><div class="tot"><span>Cộng tiền WiFi / WiFi Subtotal:</span><span>${vn(net)} VNĐ</span></div>${k.ins?'<div class="tot"><span>Bảo hiểm / Insurance:</span><span>'+vn(k.ins)+' VNĐ</span></div>':''}<div class="tot"><span>VAT (${k.vr}%):</span><span>${vn(k.vat)} VNĐ</span></div>
+<div style="margin-top:8px">${k.ovr?'<div class="tot"><span>Giá đặc biệt theo thỏa thuận / Special price as agreed</span><span></span></div>':''}<div class="tot"><span>Cộng tiền WiFi / WiFi Subtotal:</span><span>${vn(net)} VNĐ</span></div>${k.ins?'<div class="tot"><span>Bảo hiểm / Insurance:</span><span>'+vn(k.ins)+' VNĐ</span></div>':''}<div class="tot"><span>VAT (${k.vr}%):</span><span>${vn(k.vat)} VNĐ</span></div>
 <div class="tot" style="align-items:center;border-top:1px solid #c9d3e6;padding-top:4px"><span><b>TỔNG WIFI ĐÃ GỒM THUẾ</b><br><span class="en" style="font-size:9px"><b>WIFI TOTAL (INC. TAX)</b></span></span><span class="big">${vn(k.total)} VNĐ</span></div></div>
 <div style="margin-top:8px"><b>Lưu ý / Note:</b>
 <ul><li>Thời gian thuê không tính ngày Giao và Trả thiết bị;<div class="en">The rental period does not include the date of delivery and return of equipment;</div></li>
@@ -968,7 +891,7 @@ function quoteDoc(o){
     const lab=k.plan.vn,labE=k.plan.en,cn=cvn(o.country);
     const sec='<div class="sec">1. Bảng giá eSIM (giá đã bao gồm thuế) <span class="en" style="font-weight:400">/ eSIM price list (tax inclusive)</span></div>'+
     '<table><thead><tr><th>STT<br><i>No.</i></th><th>Quốc gia<br><i>Country</i></th><th>Gói cước<br><i>Package</i></th><th>SL<br><i>Qty</i></th><th>Đơn giá<br><i>Price</i></th><th>Thành tiền<br><i>Amount</i></th><th>Ghi chú<br><i>Note</i></th></tr></thead><tbody><tr><td>1</td><td style="text-align:left">'+cn[0]+'<br><span class="en"><b>'+cn[1]+'</b></span></td><td style="text-align:left">'+lab+'<br><span class="en"><b>'+labE+'</b></span></td><td>'+o.qty+'</td><td class="r">'+vn(k.rate)+'</td><td class="r">'+vn(k.sub)+'</td><td>—</td></tr></tbody></table>'+
-    '<div style="margin-top:8px">'+(k.dp?'<div class="tot"><span>Giảm giá / Discount ('+k.dp+'%):</span><span>-'+vn(k.dsc)+' VNĐ</span></div>':'')+
+    '<div style="margin-top:8px">'+(k.ovr?'<div class="tot"><span>Giá đặc biệt theo thỏa thuận / Special price as agreed</span><span></span></div>':'')+(k.dp?'<div class="tot"><span>Giảm giá / Discount ('+k.dp+'%):</span><span>-'+vn(k.dsc)+' VNĐ</span></div>':'')+
     '<div class="tot" style="align-items:center;border-top:1px solid #c9d3e6;padding-top:4px"><span><b>TỔNG eSIM</b><br><span class="en" style="font-size:9px"><b>eSIM TOTAL</b></span></span><span class="big">'+vn(k.total)+' VNĐ</span></div></div>'+
     '<div style="margin-top:8px"><b>Lưu ý eSIM / eSIM Notes:</b><ul>'+
     '<li>Thiết bị phải hỗ trợ eSIM (vui lòng kiểm tra model điện thoại trước khi đặt);<div class="en">Device must support eSIM (please check phone model compatibility before ordering);</div></li>'+
@@ -994,11 +917,10 @@ function doLogin(kind){
   S.err='';S.uid='';S.role=a.role;S.cust=a.cust||null;S.tab=a.role==='customer'?'order':'dash';
 }
 A.loginC=()=>{doLogin('portal');pull();};
-A.loginS=()=>doLogin('admin');
+A.loginS=()=>{doLogin('admin');pull();};
 A.prod=id=>{form.product=id;if(id==='esim'){if(!ES[form.country])form.country='TH';fixPlan();}else{}};
 A.etype=id=>{form.etype=id;fixPlan();};
 A.lang=id=>{S.lang=id==='en'?'en':'vi';try{localStorage.setItem('mv_lang',S.lang);}catch(_){}};
-A.reissue=id=>{const a=DB.acc.find(x=>x.cust===id);a.pass=gen();S.modal={type:'pass',id:a.id,pass:a.pass};};
 {let sx=0,sy=0,on=false;
 document.addEventListener('touchstart',e=>{const t=e.touches[0];on=!!e.target.closest&&!!e.target.closest('.hlist');sx=t.clientX;sy=t.clientY;},{passive:true});
 document.addEventListener('touchend',e=>{if(!on)return;on=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.5)return;const b=document.querySelector('[data-a=hPage][data-id='+(dx<0?'next':'prev')+']');if(b&&!b.disabled)b.click();},{passive:true});}
@@ -1082,6 +1004,7 @@ function entry(){
   const f='<h1>試作用の入口</h1><div class="auth-choice"><a href="#portal"><div><b>顧客ポータルのログイン</b><span>例: portal.example.com</span></div><i>→</i></a><a href="#admin"><div><b>管理画面のログイン</b><span>例: admin.example.com(社内のみ)</span></div><i>→</i></a></div><div class="auth-demo">試作版(ダミーデータ)</div>';
   return authView(true,f,'');
 }
+function admin(){return '';}
 function render(){
   const root=document.getElementById('root');
   const view=!S.role?entry():S.role==='customer'?portal():admin();
