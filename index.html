@@ -211,6 +211,7 @@ main{min-width:0}
 (function(){
 'use strict';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/*SRV-BEGIN*/
 const pad=n=>String(n).padStart(2,'0');
 const fmt=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const T0=new Date();T0.setHours(0,0,0,0);
@@ -218,8 +219,10 @@ const TODAY=fmt(T0);
 const day=n=>{const x=new Date(T0);x.setDate(x.getDate()+n);return fmt(x)};
 const diff=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000);
 const vnd=n=>Math.round(n).toLocaleString('ja-JP')+' ₫';
+/*SRV-END*/
 
 /* 国別・日額の価格表(1台・1日、VAT抜き)。出典: Sales Management の Country Code シート */
+/*SRV-BEGIN*/
 const PACKS=['500MB','1GB','5GB'];
 const CT=[["JP","Japan","日本","Nhật Bản",null,null,130000],["KR","South Korea","大韓民国 (韓国)","Cộng hòa Hàn Quốc",null,null,130000],["TH","Thailand","タイ","Thái Lan",130000,null,180000],["TW","Taiwan","中国領・台湾","Đài Loan",null,null,130000],["SG","Singapore","シンガポール","Singapore",150000,null,230000],["VN","Vietnam","ベトナム","Việt Nam",null,null,130000],["CN","China","中国","Trung Quốc",130000,null,180000],["HK","Hong Kong","香港","Hồng Kông",150000,null,230000],["MY","Malaysia","マレーシア","Malaysia",130000,null,180000],["ID","Indonesia","インドネシア","Indonesia",150000,null,230000],["PH","Philippines","フィリピン","Philippines",150000,null,230000],["US","United States","米国","Hoa Kỳ",210000,null,290000],["AU","Australia","オーストラリア連邦","Châu Úc",210000,290000,320000],["AL","Albania","アルバニア","Albania",300000,null,370000],["DZ","Algeria","アルジェリア","Algeria",300000,370000,null],["AO","Angola","アンゴラ","Angola",440000,640000,null],["AI","Anguilla","アングイラ","Anguilla",440000,640000,null],["AG","Antigua and Barbuda","アンティグア・バーブーダ","Antigua và Barbuda",440000,640000,null],["AR","Argentina","アルゼンチン","Argentina",230000,320000,null],["AW","Aruba","アルーバ","Aruba",440000,640000,null],["AT","Austria","オーストリア","Áo",230000,null,320000],["BH","Bahrain","バーレーン","Bahrain",230000,320000,null],["BD","Bangladesh","バングラデシュ","BANGLADESH",230000,null,320000],["BE","Belgium","ベルギー","Nước Bỉ",230000,null,320000],["BO","Bolivia","ボリビア多民族国","Cộng hòa Bolivia của",300000,370000,null],["BA","Bosnia and Herzegovina","ボスニア・ヘルツェゴビナ","Bosnia và Herzegovina",300000,370000,null],["BR","Brazil","ブラジル","Brazil",230000,320000,null],["BN","Brunei Darussalam","ブルネイ・ダルサラーム国","Vương quốc Bru-nây",230000,320000,null],["BG","Bulgaria","ブルガリア","Bulgaria",230000,null,320000],["KH","Cambodia","カンボジア","Campuchia",130000,null,180000],["CA","Canada","カナダ","Canada",230000,320000,null],["KY","Cayman Islands","ケイマン諸島","Quần đảo Cayman",440000,640000,null],["CL","Chile","チリ","Chile",230000,320000,null],["CO","Colombia","コロンビア","Colombia",230000,320000,null],["CR","Costa Rica","コスタリカ","Costa Rica",230000,320000,null],["HR","Croatia","クロアチア","Croatia",230000,null,320000],["CW","Curaçao","キュラソー","rượu cam bì",440000,640000,null],["CY","Cyprus","キプロス","Cộng Hòa Síp",230000,320000,null],["CZ","Czechia","チェコ","Cộng Hòa Séc",210000,null,290000],["DK","Denmark","デンマーク","Đan mạch",230000,null,320000],["DO","Dominican Republic","ドミニカ共和国","Cộng hòa Dominica",230000,320000,null],["EC","Ecuador","エクアドル","Ecuador",230000,320000,null],["EG","Egypt","エジプト","Ai Cập",210000,290000,null],["SV","El Salvador","エルサルバドル","El Salvador",230000,320000,null],["EE","Estonia","エストニア","Estonia",230000,null,320000],["FJ","Fiji","フィジー","Fiji",230000,null,320000],["FI","Finland","フィンランド","Phần Lan",230000,null,320000],["FR","France","フランス","Pháp",210000,null,290000],["DE","Germany","ドイツ","Nước Đức",210000,null,290000],["GH","Ghana","ガーナ","Ghana",300000,370000,null],["GI","Gibraltar","ジブラルタル","Gibraltar",230000,320000,null],["GR","Greece","ギリシャ","Hy lạp",230000,null,320000],["GD","Grenada","グレナダ","grenada",440000,640000,null],["GP","Guadeloupe","グアドループ","Guadeloupe",230000,320000,null],["GU","Guam","グアム","Guam",300000,370000,null],["GT","Guatemala","グアテマラ","Guatemala",230000,320000,null],["GG","Guernsey","ガーンジー","Guernsey",230000,320000,null],["GY","Guyana","ガイアナ","Guyana",230000,320000,null],["HT","Haiti","ハイチ","Haiti",440000,640000,null],["VA","Holy See (Vatican City State)","聖庁 (バチカン市国)","Tòa Thánh (Vatican City State)",210000,null,290000],["HU","Hungary","ハンガリー","Hungary",230000,null,320000],["IS","Iceland","アイスランド","Iceland",180000,null,260000],["IN","India","インド","Ấn Độ",210000,null,290000],["IE","Ireland","アイルランド","Ireland",230000,null,320000],["IM","Isle of Man","マン島","Isle of Man",230000,320000,null],["IL","Israel","イスラエル","Israel",210000,null,290000],["IT","Italy","イタリア","Italy",210000,null,290000],["JM","Jamaica","ジャマイカ","Jamaica",440000,640000,null],["JE","Jersey","ジャージー","áo nịt len",230000,320000,null],["JO","Jordan","ヨルダン","Jordan",150000,null,230000],["KZ","Kazakhstan","カザフスタン","Kazakhstan",130000,240000,null],["KE","Kenya","ケニア","Kenya",210000,290000,null],["KW","Kuwait","クウェート","Kuwait",300000,370000,null],["LA","Laos","ラオス人民民主共和国","Cộng hòa Dân chủ nhân dân Lào",180000,null,260000],["LV","Latvia","ラトビア","Latvia",230000,null,320000],["LI","Liechtenstein","リヒテンシュタイン","Liechtenstein",230000,null,320000],["LT","Lithuania","リトアニア","Lithuania",230000,null,320000],["LU","Luxembourg","ルクセンブルク","luxembourg",300000,null,370000],["MO","Macao","マカオ","Macao",210000,null,290000],["MG","Madagascar","マダガスカル","Madagascar",230000,320000,null],["MT","Malta","マルタ","Malta",230000,null,320000],["MQ","Martinique","マルティニーク","Martinique",300000,370000,null],["MU","Mauritius","モーリシャス","Mauritius",300000,390000,null],["MX","Mexico","メキシコ","Mexico",230000,320000,null],["MC","Monaco","モナコ","Monaco",180000,null,260000],["MN","Mongolia","モンゴル国","Mông Cổ",230000,null,320000],["ME","Montenegro","モンテネグロ","Montenegro",230000,320000,null],["MA","Morocco","モロッコ","Morocco",210000,290000,null],["MM","Myanmar","ミャンマー","Myanmar",230000,null,320000],["NP","Nepal","ネパール","Nepal",210000,null,290000],["NL","Netherlands","オランダ","Nước Hà Lan",230000,null,320000],["NZ","New Zealand","ニュージーランド","New Zealand",300000,370000,null],["NI","Nicaragua","ニカラグア","Nicaragua",230000,320000,null],["NG","Nigeria","ナイジェリア","Nigeria",300000,390000,null],["MK","North Macedonia","北マケドニア","Bắc Macedonia",230000,320000,null],["MP","Northern Mariana Islands","北マリアナ諸島","Quần đảo Bắc Mariana",300000,370000,null],["OM","Oman","オマーン","Oman",300000,370000,null],["PK","Pakistan","パキスタン","Pakistan",130000,240000,null],["PA","Panama","パナマ","Panama",230000,320000,null],["PE","Peru","ペルー","Peru",230000,320000,null],["PL","Poland","ポーランド","Ba Lan",210000,null,290000],["PT","Portugal","ポルトガル","Bồ Đào Nha",210000,null,290000],["PR","Puerto Rico","プエルトリコ","Puerto Rico",230000,320000,null],["QA","Qatar","カタール","Qatar",230000,null,320000],["RO","Romania","ルーマニア","Romania",230000,null,320000],["RU","Russian Federation","ロシア連邦","Liên bang Nga",210000,null,290000],["MF","Saint Martin (French part)","サンマルタン (仏領)","Saint Martin (Pháp một phần)",230000,320000,null],["VC","Saint Vincent and the Grenadines","セントビンセント及びグレナディーン諸島","Saint Vincent và Grenadines",440000,640000,null],["SM","San Marino","サンマリノ","San Marino",210000,null,290000],["SA","Saudi Arabia","サウジアラビア","Ả Rập Saudi",210000,290000,null],["RS","Serbia","セルビア","Serbia",230000,null,320000],["SK","Slovakia","スロバキア","Slovakia",230000,null,320000],["SI","Slovenia","スロベニア","Slovenia",230000,null,320000],["ZA","South Africa","南アフリカ","Nam Phi",230000,320000,null],["ES","Spain","スペイン","Tây Ban Nha",210000,null,290000],["LK","Sri Lanka","スリランカ","Sri Lanka",210000,null,290000],["SR","Suriname","スリナム","Suriname",440000,640000,null],["SE","Sweden","スウェーデン","Thụy Điển",230000,null,320000],["CH","Switzerland","スイス","Thụy Sĩ",230000,null,320000],["TJ","Tajikistan","タジキスタン","Tajikistan",300000,400000,null],["TZ","Tanzania","タニザニア連合共和国","Tanzania, United Republic of",440000,640000,null],["TT","Trinidad and Tobago","トリニダード・トバゴ","Trinidad và Tobago",440000,640000,null],["TN","Tunisia","チュニジア","Tunisia",300000,390000,null],["TC","Turks and Caicos Islands","タークス及びカイコス諸島","Quần đảo Turks và Caicos",440000,640000,null],["TR","Türkiye","トルコ","Thổ Nhĩ Kỳ",210000,null,290000],["UA","Ukraine","ウクライナ","Ukraine",180000,null,260000],["AE","United Arab Emirates","アラブ首長国連邦","các Tiểu Vương Quốc Ả Rập Thống Nhất",300000,370000,null],["GB","United Kingdom","英国","Anh",210000,null,290000],["UY","Uruguay","ウルグアイ","Uruguay",230000,320000,null],["VE","Venezuela","ベネズエラ・ボリバル共和国","Venezuela",230000,320000,null],["VG","Virgin Islands, British","英領ヴァージン諸島","Quần đảo Virgin, Anh",440000,640000,null],["EH","Western Sahara","西サハラ","Phía tây Sahara",210000,290000,null],["ZM","Zambia","ザンビア","Zambia",300000,390000,null],["AX","Åland Islands","オーランド諸島","Quần đảo Aland",230000,null,320000]];
 const CTM={};CT.forEach(r=>{CTM[r[0]]={code:r[0],en:r[1],ja:r[2],vn:r[3],p:[r[4],r[5],r[6]]};});
@@ -255,6 +258,7 @@ const INS={day:30000,month:150000};
 const insTxt=(o,g)=>!o.ins||o.ins==='none'?'':(g===0?'bảo hiểm '+(o.ins==='day'?'30.000 VNĐ/thiết bị/ngày':'150.000 VNĐ/thiết bị/tháng'):'insurance '+(o.ins==='day'?'30,000 VND/device/day':'150,000 VND/device/month'));
 const insShort=o=>o.ins==='day'?'30.000/ngày':o.ins==='month'?'150.000/tháng':'—';
 const packOf=o=>o.pack||defPack(o.country);
+/*SRV-END*/
 function fixPack(){const a=availPacks(form.country);if(a.length&&!a.includes(form.pack))form.pack=defPack(form.country);}
 const ST={
   pending:{code:'0',label:'承認待ち',cls:'warn'},
@@ -304,6 +308,7 @@ const CU=()=>S.role==='customer';
 const tj=(ja,en,vi)=>CU()?T(en,vi):ja;
 const STL={pending:['Pending approval','Chờ duyệt'],approved:['Approved · Ready to use','Đã duyệt · Sẵn sàng sử dụng'],delivery:['In delivery','Đang giao hàng'],using:['In use','Đang sử dụng'],onsite:['On-site at your company','Đặt tại công ty bạn'],completed:['Completed','Hoàn tất'],returned:['Device returned','Đã trả thiết bị'],issued:['eSIM issued','Đã phát hành eSIM'],cancelled:['Cancelled','Đã hủy']};
 const langBar=()=>'<div class="acts" role="group" aria-label="Language">'+[['en','English'],['vi','Tiếng Việt']].map(x=>'<button class="sm '+(S.lang===x[0]?'on':'')+'" aria-pressed="'+(S.lang===x[0])+'" data-a="lang" data-id="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+/*SRV-BEGIN*/
 const cust=id=>DB.customers.find(c=>c.id===id);
 const ord=id=>DB.orders.find(o=>o.id===id);
 const picked=()=>new Set(DB.orders.filter(o=>o.status==='pending').flatMap(o=>o.pick||[]));
@@ -312,6 +317,7 @@ const isHolder=cid=>DB.devices.some(d=>d.holder===cid);
 const covered=o=>o.product!=='esim'&&!!o.noDel;
 const VATR={};
 const vatRate=cid=>{const v=VATR[cid];return (v===undefined||v===null||v===''||isNaN(+v))?10:+v;};
+/*SRV-END*/
 const vatLbl=cid=>{const r=vatRate(cid);return r===0?T('Exempt (0%)','Miễn thuế (0%)'):r+'%';};
 const wq=()=>(form.product==='wifi'&&isHolder(S.cust))?form.sel.length+(+form.extra||0):form.qty;
 function newBlock(){return {country:'JP',pack:'5GB',start:day(3),end:day(7),sel:[],users:{},extra:0,ins:'none',note:'',addr:'',rname:'',rphone:'',qty:1,legs:[]};}
@@ -332,6 +338,7 @@ function bErr(b){
   return '';
 }
 const dv=id=>DB.devices.find(x=>x.id===id);
+/*SRV-BEGIN*/
 const legsOf=o=>(o.legs&&o.legs.length>1)?o.legs:[{country:o.country,pack:packOf(o),start:o.start,end:o.end}];
 const mdr=d=>String(d).slice(5).replace('-','/');
 const legTxt=(o,f)=>{const L=legsOf(o);return L.map(l=>f(l.country)+(L.length>1?' ('+mdr(l.start)+'–'+mdr(l.end)+')':'')).join(' → ');};
@@ -365,6 +372,7 @@ function calc(o,disc){
   const vr=vatRate(o.cust),vat=(net+insA)*vr/100;
   return {days,rate,sub,dp,dsc,net,vat,ins:insA,total:net+insA+vat,legs:LG,monthly:isM(pk),blocks:Math.ceil(days/30),vr};
 }
+/*SRV-END*/
 function mail(to,subject,body){DB.mails.unshift({t:new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),to,subject,body});}
 /* ---- 注文メールの文面(社内通知 / 顧客への注文完了メール) ---- */
 function legBlock(o,g){const L=legsOf(o);return L.length<2?cvn(o.country)[g]:'\n  '+L.map((l,i)=>(i+1)+'. '+cvn(l.country)[g]+' '+l.pack+': '+l.start+' ~ '+l.end).join('\n  ');}
@@ -491,6 +499,36 @@ const A={
 
 /* ---- 保存した注文の読み戻し(再読み込みしても消えない) ---- */
 function resetDevices(){DB.devices.forEach(d=>{d.state=d.holder?'held':(d.state==='repair'?'repair':'stock');d.order=null;});}
+/* サーバーから届いた注文データを、画面に出す前に検査して作り直す(形式に合わないものは捨てる)。表示崩れ・スクリプト混入を防ぐ */
+const RE_CODE=/^[A-Za-z0-9_.|\/ +\-]{1,60}$/,RE_DATE=/^\d{4}-\d{2}-\d{2}$/,RE_DEV=/^[A-Za-z]{1,4}\d{1,5}$/;
+function cleanOrder(o){
+  try{
+    if(!o||typeof o!=='object'||Array.isArray(o))return null;
+    const txt=(v,m)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,m);
+    const code=v=>typeof v==='string'&&RE_CODE.test(v)?v:null,date=v=>typeof v==='string'&&RE_DATE.test(v)?v:null;
+    const int=(v,m)=>{const n=Number(v);return isFinite(n)&&n>=0&&n<=m&&Math.floor(n)===n?n:null;};
+    if(typeof o.id!=='string'||!/^(MV\d{6}-\d{4}|MYVN-\d{4})$/.test(o.id))return null;
+    const r={id:o.id,cust:txt(o.cust,40),status:'pending',devs:[],activated:false};
+    if(!/^[A-Za-z0-9_\-]{1,40}$/.test(r.cust))return null;
+    r.product=o.product==='esim'?'esim':o.product==='wifi'?'wifi':null;
+    r.country=code(o.country);r.start=date(o.start);r.created=date(o.created);r.qty=int(o.qty,999);
+    if(!r.product||!r.country||!r.start||!r.created||r.qty===null)return null;
+    r.end=o.end==null?undefined:date(o.end);if(o.end!=null&&!r.end)return null;
+    if(o.pack!=null){r.pack=code(o.pack);if(!r.pack)return null;}
+    if(o.plan!=null){r.plan=code(o.plan);if(!r.plan)return null;}
+    if(o.ins!=null){if(['none','day','month'].indexOf(o.ins)<0)return null;r.ins=o.ins;}
+    if(o.extra!=null){r.extra=int(o.extra,999);if(r.extra===null)return null;}
+    r.createdAt=txt(o.createdAt,19);if(r.createdAt&&!/^[0-9\- :]+$/.test(r.createdAt))return null;
+    r.quote=txt(o.quote,40);if(!/^[0-9]{8}\/MV\d{1,8}$|^[0-9A-Za-z\/\-]{1,40}$/.test(r.quote))return null;
+    r.note=txt(o.note,1000);r.addr=txt(o.addr,500);r.rname=txt(o.rname,100);r.rphone=txt(o.rphone,40);
+    r.email=txt(o.email,120);if(r.email&&!/^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/.test(r.email))return null;
+    r.noDel=o.noDel===true;
+    if(o.pick!=null){if(!Array.isArray(o.pick)||o.pick.length>50||o.pick.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pick=o.pick.slice();}
+    if(o.users!=null){if(typeof o.users!=='object'||Array.isArray(o.users))return null;r.users={};for(const k in o.users){if(!RE_DEV.test(k))return null;r.users[k]=txt(o.users[k],60);}}
+    if(o.legs!=null){if(!Array.isArray(o.legs)||o.legs.length>10)return null;r.legs=[];for(const l of o.legs){if(!l||!code(l.country)||!code(l.pack)||!date(l.start)||!date(l.end))return null;r.legs.push({country:l.country,pack:l.pack,start:l.start,end:l.end});}}
+    return r;
+  }catch(_){return null;}
+}
 let pulling=false;
 async function pull(){
   if(!ORDER_HOOK.url||pulling)return;pulling=true;
@@ -498,10 +536,11 @@ async function pull(){
     if(sessExpired())return;
     const r=await fetch(ORDER_HOOK.url+'?action=list&'+(S.sess?'s='+encodeURIComponent(S.sess):'token='+encodeURIComponent(ORDER_HOOK.token)+(S.cust?'&cust='+encodeURIComponent(S.cust):'')));
     const j=await r.json();if(!j.ok){if(j.error==='auth'&&S.sess)endSession(T('Your session has expired. Please log in again.','Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'));return;}
-    if(j.profile&&S.cust){MSTS[S.cust]=j.profile.vat||'';VATR[S.cust]=j.profile.vatRate;}
+    if(j.profile&&S.cust){MSTS[S.cust]=j.profile.vat||'';VATR[S.cust]=j.profile.vatRate;if(OTP_MODE){CINFO[S.cust]={addr:j.profile.addr||'-',contact:j.profile.contact||'-',phone:j.profile.phone||'-'};}}
+    if(OTP_MODE&&Array.isArray(j.devices)&&S.cust){DB.devices=j.devices.filter(d=>d&&RE_DEV.test(String(d.id))).map(d=>({id:String(d.id),model:'Pocket Wi-Fi',imei:String(d.imei||'').replace(/[^0-9A-Za-z]/g,'')||'-',state:d.own?'held':'stock',holder:d.own?S.cust:undefined,order:null}));}
     const m=new Map(DB.orders.map(o=>[o.id,o]));
-    j.rows.forEach(row=>{let o;try{o=JSON.parse(row.raw);}catch(_){return;}
-      if(STL[row.status])o.status=row.status;o.activated=(row.activated==='Done'||row.activated==='済');if(row.devs&&row.devs.length)o.devs=row.devs;m.set(o.id,o);});
+    j.rows.forEach(row=>{let o;try{o=cleanOrder(JSON.parse(row.raw));}catch(_){return;}
+      if(!o)return;if(STL[row.status])o.status=row.status;o.activated=(row.activated==='Done'||row.activated==='済');const dv2=(row.devs||[]).filter(x=>RE_DEV.test(x));if(dv2.length)o.devs=dv2;m.set(o.id,o);});
     DB.orders=[...m.values()];
     resetDevices();
     DB.orders.forEach(o=>{if(o.product==='esim'||!o.devs||!o.devs.length)return;const st=o.status==='completed'?(o.noDel?null:'renting'):{delivery:'renting',approved:'renting',using:'renting',onsite:'onsite'}[o.status];if(st)o.devs.forEach(id=>{const d=dv(id);if(d){d.state=st;d.order=o.id;}});});
@@ -717,8 +756,8 @@ function shell(inner){
   const who=cu?cust(S.cust).name:'MAYA VIETNAM スタッフ';
   return '<div class="app"><aside class="side"><div class="sbrand"><img class="sl" src="'+LG_S+'" alt="ez - Everything\'s easier">MAYA VIETNAM<small>'+(cu?'CUSTOMER PORTAL':'SALE MANAGEMENT')+'</small></div>'+
   (cu?'<button class="newo '+(S.tab==='order'?'on':'')+'" data-a="tab" data-id="order">'+T('+ New order','+ Đặt hàng mới')+'</button>':'')+
-  '<div class="snav">'+nav+'</div><div class="sfoot">'+(cu?'<div style="margin-bottom:8px">'+langBar()+'</div>':'')+'<div><b>'+esc(who)+'</b><br>'+(cu?T('Customer','Khách hàng')+' / '+T('Demo date ','Ngày demo ')+TODAY:ROLE_LABEL[S.role]+' / デモ日付 '+TODAY)+'</div><button class="sm" data-a="logout">'+(cu?T('Log out','Đăng xuất'):'ログアウト')+'</button></div></aside>'+
-  '<main><div class="mhead"><h1>'+t[0]+'</h1><p>'+t[1]+'</p></div><div class="mbody"><div class="demo">'+(cu?T('Prototype with dummy data. Actions here are not shared with anyone else.','Bản thử nghiệm với dữ liệu giả. Thao tác ở đây không được chia sẻ với người khác.'):'ダミーデータの試作版。ここでの操作は他の人には共有されません。')+'</div>'+inner+'</div></main></div>';
+  '<div class="snav">'+nav+'</div><div class="sfoot">'+(cu?'<div style="margin-bottom:8px">'+langBar()+'</div>':'')+'<div><b>'+esc(who)+'</b><br>'+(cu?T('Customer','Khách hàng')+(OTP_MODE?'':' / '+T('Demo date ','Ngày demo ')+TODAY):ROLE_LABEL[S.role]+' / デモ日付 '+TODAY)+'</div><button class="sm" data-a="logout">'+(cu?T('Log out','Đăng xuất'):'ログアウト')+'</button></div></aside>'+
+  '<main><div class="mhead"><h1>'+t[0]+'</h1><p>'+t[1]+'</p></div><div class="mbody">'+(OTP_MODE?'':'<div class="demo">'+(cu?T('Prototype with dummy data. Actions here are not shared with anyone else.','Bản thử nghiệm với dữ liệu giả. Thao tác ở đây không được chia sẻ với người khác.'):'ダミーデータの試作版。ここでの操作は他の人には共有されません。')+'</div>')+inner+'</div></main></div>';
 }
 /* customer portal */
 function portal(){
@@ -757,11 +796,11 @@ function vAccount(){
   const mine=DB.orders.filter(o=>o.cust===c.id);
   const held=DB.devices.filter(d=>(['renting','onsite'].includes(d.state)&&mine.some(o=>o.id===d.order))||(d.holder===c.id&&d.state==='held'));
   const lab=o=>({delivery:T('Preparing delivery','Chuẩn bị giao'),using:T('On loan','Đang cho thuê'),onsite:T('On-site at your company','Đặt tại công ty bạn')}[o.status]);
-  const rows=held.map(d=>{if(d.state==='held')return '<tr><td class="mono">'+d.id+'</td><td>'+d.model+'</td><td class="mono">'+d.imei+'</td><td class="mono">-</td><td class="mono">-</td><td><span class="pill info">'+T('Held at your company (ready to use)','Đang giữ tại công ty (sẵn sàng)')+'</span></td><td class="small">-</td></tr>';const o=ord(d.order),sim=DB.sims.find(x=>x.dev===d.id);return '<tr><td class="mono">'+d.id+'</td><td>'+d.model+'</td><td class="mono">'+d.imei+'</td><td class="mono">'+(sim?sim.no:'-')+'</td><td class="mono">'+o.id+'</td><td><span class="pill '+ST[o.status].cls+'">'+lab(o)+'</span></td><td class="small">'+(o.noDel?T('Your own device (no return)','Thiết bị của bạn (không cần trả)'):o.status==='onsite'?T('Long-term on-site','Đặt dài hạn'):o.end)+'</td></tr>';});
+  const rows=held.map(d=>{if(d.state==='held')return '<tr><td class="mono">'+d.id+'</td><td>'+d.model+'</td><td class="mono">'+esc(d.imei)+'</td><td class="mono">-</td><td class="mono">-</td><td><span class="pill info">'+T('Held at your company (ready to use)','Đang giữ tại công ty (sẵn sàng)')+'</span></td><td class="small">-</td></tr>';const o=ord(d.order),sim=DB.sims.find(x=>x.dev===d.id);return '<tr><td class="mono">'+d.id+'</td><td>'+d.model+'</td><td class="mono">'+d.imei+'</td><td class="mono">'+(sim?sim.no:'-')+'</td><td class="mono">'+o.id+'</td><td><span class="pill '+ST[o.status].cls+'">'+lab(o)+'</span></td><td class="small">'+(o.noDel?T('Your own device (no return)','Thiết bị của bạn (không cần trả)'):o.status==='onsite'?T('Long-term on-site','Đặt dài hạn'):o.end)+'</td></tr>';});
   const onsite=held.filter(d=>d.state!=='held'&&ord(d.order).status==='onsite').length;
   const soon=held.filter(d=>d.state!=='held').filter(d=>{const o=ord(d.order);return ['using','completed'].includes(o.status)&&!o.noDel&&(o.status==='completed'||diff(TODAY,o.end)<=3);}).length;
   return '<div class="stack"><div class="grid g4"><div class="card kpi"><b>'+held.length+'</b><span>'+T('Devices with you','Thiết bị đang giữ')+'</span></div><div class="card kpi"><b>'+onsite+'</b><span>'+T('On-site at your company','Đặt tại công ty bạn')+'</span></div><div class="card kpi"><b>'+soon+'</b><span>'+T('Due back within 3 days','Sắp đến hạn trả (≤3 ngày)')+'</span></div></div>'+
-  '<div class="card"><h2 style="margin-bottom:12px">'+T('Company information','Thông tin công ty')+'</h2><dl class="kv"><dt>'+T('Company name','Tên công ty')+'</dt><dd>'+esc(c.name)+'</dd><dt>'+T('Login ID','ID đăng nhập')+'</dt><dd class="mono">'+(a?a.id:'-')+'</dd><dt>'+T('Type','Loại')+'</dt><dd>'+(c.type==='corporate'?T('Corporate','Doanh nghiệp'):T('Individual','Cá nhân'))+'</dd><dt>'+T('VAT No. (Tax ID / MST)','Mã số thuế VAT (MST)')+'</dt><dd class="mono">'+(MSTS[c.id]||'-')+'</dd><dt>'+T('VAT rate','Thuế suất VAT')+'</dt><dd>'+vatLbl(c.id)+'</dd><dt>'+T('Contact person','Người liên hệ')+'</dt><dd>'+i.contact+'</dd><dt>'+T('Phone','Điện thoại')+'</dt><dd>'+i.phone+'</dd><dt>Email</dt><dd>'+esc(c.email)+'</dd><dt>'+T('Address','Địa chỉ')+'</dt><dd>'+i.addr+'</dd><dt>'+T('Wi-Fi rental discount','Chiết khấu thuê Wi-Fi')+'</dt><dd>'+c.disc+'%</dd></dl><p class="muted small" style="margin:12px 0 0">'+T('To change registered details, please contact MAYA VIETNAM.','Để thay đổi thông tin đăng ký, vui lòng liên hệ MAYA VIETNAM.')+'</p></div>'+
+  '<div class="card"><h2 style="margin-bottom:12px">'+T('Company information','Thông tin công ty')+'</h2><dl class="kv"><dt>'+T('Company name','Tên công ty')+'</dt><dd>'+esc(c.name)+'</dd><dt>'+(S.sess?T('Login email','Email đăng nhập'):T('Login ID','ID đăng nhập'))+'</dt><dd class="mono">'+(a?a.id:(S.sess?esc(S.otp&&S.otp.email||c.email):'-'))+'</dd><dt>'+T('Type','Loại')+'</dt><dd>'+(c.type==='corporate'?T('Corporate','Doanh nghiệp'):T('Individual','Cá nhân'))+'</dd><dt>'+T('VAT No. (Tax ID / MST)','Mã số thuế VAT (MST)')+'</dt><dd class="mono">'+(MSTS[c.id]||'-')+'</dd><dt>'+T('VAT rate','Thuế suất VAT')+'</dt><dd>'+vatLbl(c.id)+'</dd><dt>'+T('Contact person','Người liên hệ')+'</dt><dd>'+esc(i.contact)+'</dd><dt>'+T('Phone','Điện thoại')+'</dt><dd>'+esc(i.phone)+'</dd><dt>Email</dt><dd>'+esc(c.email)+'</dd><dt>'+T('Address','Địa chỉ')+'</dt><dd>'+esc(i.addr)+'</dd><dt>'+T('Wi-Fi rental discount','Chiết khấu thuê Wi-Fi')+'</dt><dd>'+c.disc+'%</dd></dl><p class="muted small" style="margin:12px 0 0">'+T('To change registered details, please contact MAYA VIETNAM.','Để thay đổi thông tin đăng ký, vui lòng liên hệ MAYA VIETNAM.')+'</p></div>'+
   '<div><h2 style="margin-bottom:8px">'+T('Devices currently with you','Thiết bị đang giữ')+'</h2>'+tbl([T('Device','Thiết bị'),T('Model','Mẫu'),'IMEI',T('SIM number','Số SIM'),T('Order','Đơn hàng'),T('Status','Trạng thái'),T('Return due','Hạn trả')],rows)+'<p class="muted small" style="margin:8px 0 0">'+T('The IMEI is used to report a lost or stolen device. Only your own devices are shown.','IMEI dùng để báo mất hoặc bị đánh cắp thiết bị. Chỉ hiển thị thiết bị của công ty bạn.')+'</p></div></div>';
 }
 /* admin */
@@ -966,6 +1005,7 @@ function startSession(j,keep){
   const p=j.profile||{};
   DB.customers=DB.customers.filter(c=>c.id!==p.id).concat({id:p.id,name:p.name||p.id,type:p.type==='individual'?'individual':'corporate',disc:+p.disc||0,email:j.email||''});
   MSTS[p.id]=p.vat||'';VATR[p.id]=p.vatRate;
+  DB.devices=[];DB.sims=[];
   S.sess=j.s;S.exp=j.exp;S.role='customer';S.cust=p.id;S.tab='order';form.email=j.email||'';
   if(!keep){try{sessionStorage.setItem('mv_sess',JSON.stringify(j));}catch(_){}}
   pull();
