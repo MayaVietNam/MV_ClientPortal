@@ -258,10 +258,12 @@ const packOf=o=>o.pack||defPack(o.country);
 function fixPack(){const a=availPacks(form.country);if(a.length&&!a.includes(form.pack))form.pack=defPack(form.country);}
 const ST={
   pending:{code:'0',label:'承認待ち',cls:'warn'},
-  delivery:{code:'1.2',label:'デリバリー準備',cls:'info'},
+  approved:{code:'1.1',label:'承認済・割当済(利用可)',cls:'info'},
+  delivery:{code:'1.2',label:'デリバリー中',cls:'info'},
   using:{code:'2',label:'利用中',cls:'ok'},
   onsite:{code:'3.1',label:'先方設置中',cls:'ok'},
-  returned:{code:'5',label:'返却済',cls:''},
+  completed:{code:'3.5',label:'利用完了',cls:''},
+  returned:{code:'5',label:'端末返却済',cls:''},
   issued:{code:'6',label:'eSIM発行済',cls:'ok'},
   cancelled:{code:'4',label:'キャンセル',cls:'bad'}
 };
@@ -278,7 +280,7 @@ function qno(){seq++;return TODAY.slice(8)+TODAY.slice(5,7)+TODAY.slice(0,4)+'/M
 function mk(id,cust,country,qty,s,e,status,devs,created){
   const o={id,cust,country,qty,start:day(s),end:day(e),status,devs:devs||[],created:day(created||s-3),quote:qno(),addr:'(ダミー住所)',note:''};
   DB.orders.push(o);
-  const state={using:'renting',onsite:'onsite',delivery:'renting'}[status];
+  const state={using:'renting',onsite:'onsite',delivery:'renting',approved:'renting',completed:'renting'}[status];
   (devs||[]).forEach(d=>{const dv=DB.devices.find(x=>x.id===d);dv.state=state;dv.order=id;});
 }
 /* 端末の保有: holder=その会社が常備している端末。state 'held' は先方で待機中(配送不要で使える) */
@@ -300,7 +302,7 @@ const cname=c=>{const x=CTM[c];return x?(S.lang==='vi'?x.vn:x.en):c;};
 const pname=p=>S.lang==='vi'?p.vn:p.en;
 const CU=()=>S.role==='customer';
 const tj=(ja,en,vi)=>CU()?T(en,vi):ja;
-const STL={pending:['Pending approval','Chờ duyệt'],delivery:['Preparing delivery','Chuẩn bị giao'],using:['In use','Đang sử dụng'],onsite:['On-site at your company','Đặt tại công ty bạn'],returned:['Returned','Đã trả'],issued:['eSIM issued','Đã phát hành eSIM'],cancelled:['Cancelled','Đã hủy']};
+const STL={pending:['Pending approval','Chờ duyệt'],approved:['Approved · Ready to use','Đã duyệt · Sẵn sàng sử dụng'],delivery:['In delivery','Đang giao hàng'],using:['In use','Đang sử dụng'],onsite:['On-site at your company','Đặt tại công ty bạn'],completed:['Completed','Hoàn tất'],returned:['Device returned','Đã trả thiết bị'],issued:['eSIM issued','Đã phát hành eSIM'],cancelled:['Cancelled','Đã hủy']};
 const langBar=()=>'<div class="acts" role="group" aria-label="Language">'+[['en','English'],['vi','Tiếng Việt']].map(x=>'<button class="sm '+(S.lang===x[0]?'on':'')+'" aria-pressed="'+(S.lang===x[0])+'" data-a="lang" data-id="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
 const cust=id=>DB.customers.find(c=>c.id===id);
 const ord=id=>DB.orders.find(o=>o.id===id);
@@ -397,11 +399,11 @@ function newOrderMails(o){
 }
 /* ---- 注文の自動連携(メール送信 + スプレッドシート反映) ----
    url に Google Apps Script のウェブアプリURLを入れると、注文・状態変更のたびに送信される。空のままなら試作の記録だけ。 */
-const ORDER_HOOK={url:'https://script.google.com/macros/s/AKfycbwvQ0HWBdINSrjgVyAkH6u9lt-spu8Pv5tjStwip6tpIwcWyZ27kV3ZO-nKfd8_MDFs/exec',token:'mv-test-token'};
+const ORDER_HOOK={url:'https://script.google.com/macros/s/AKfycbwvQ0HWBdINSrjgVyAkH6u9lt-spu8Pv5tjStwip6tpIwcWyZ27kV3ZO-nKfd8_MDFs/exec',token:'vovy53KmhXYSD-TFo7ylKZzcZpmBupIoH3MY6wF_jzs'};
 function hookBody(o,type){
   const c=cust(o.cust),k=calc(o),E=o.product==='esim';
   const M=type==='order'?newOrderMails(o):null;
-  return {type,token:ORDER_HOOK.token,custId:o.cust,raw:JSON.stringify(o),devIds:(o.devs||[]).join(','),staffSubject:M&&M.staff.subject,staffBody:M&&M.staff.body,custSubject:M&&M.cus.subject,custBody:M&&M.cus.body,orderId:o.id,status:o.status,statusLabel:ST[o.status].label,created:o.created,customer:c.name,taxId:MSTS[c.id]||'',
+  return {type,token:ORDER_HOOK.token,custId:o.cust,raw:JSON.stringify(o),devIds:(o.devs||[]).join(','),staffSubject:M&&M.staff.subject,staffBody:M&&M.staff.body,custSubject:M&&M.cus.subject,custBody:M&&M.cus.body,orderId:o.id,status:o.status,statusLabel:STL[o.status][0]+' / '+STL[o.status][1],created:o.created,customer:c.name,taxId:MSTS[c.id]||'',
    customerEmail:o.email||c.email,product:E?'eSIM':'Wi-Fi',plan:E?findPlan(o.plan).en:packsTxt(o,1)+(o.ins&&o.ins!=='none'?' + '+insTxt(o,1):''),country:legsOf(o).length>1?legsOf(o).map(l=>cen(l.country)+' '+l.pack+' '+l.start+'~'+l.end).join(' / '):cen(o.country),qty:o.qty,start:o.start,end:o.end,days:k.days,
    discountPct:E?0:k.dp,subtotal:Math.round(k.sub),discountAmt:Math.round(k.dsc||0),vat:Math.round(k.vat),total:Math.round(k.total),
    delivery:E?'-':(o.noDel?'Not required / Không cần':'Required / Cần giao'),address:delTo(o),note:o.note||'',quote:o.quote,devices:imeiList(o.devs&&o.devs.length?o.devs:(o.pick||[]),o.users),activated:o.product==='esim'?'-':(o.activated?'Done':'Pending')};
@@ -413,7 +415,7 @@ function sync(type,o){
 function toast(m){S.toast=m;clearTimeout(toast.h);toast.h=setTimeout(()=>{S.toast='';render()},2600);}
 function pill(st,o){const s=ST[st];const own=o&&o.noDel&&st==='returned';
   const lab=own?(CU()?T('Completed','Hoàn tất'):'利用完了'):(CU()?T(STL[st][0],STL[st][1]):s.label);
-  return '<span class="pill '+(own?'ok':s.cls)+'">'+s.code+' '+lab+'</span>';}
+  return '<span class="pill '+(own?'ok':s.cls)+'">'+(CU()?'':s.code+' ')+lab+'</span>';}
 function tbl(h,rows){return '<div class="scroll"><table><thead><tr>'+h.map(x=>'<th'+(x[0]==='#'?' class="num"':'')+'>'+esc(x.replace(/^#/,''))+'</th>').join('')+'</tr></thead><tbody>'+(rows.join('')||'<tr><td colspan="'+h.length+'" class="muted">'+tj('該当なし','None','Không có')+'</td></tr>')+'</tbody></table></div>';}
 function btn(a,id,label,cls){return '<button class="sm '+(cls||'')+'" data-a="'+a+'" data-id="'+esc(id)+'">'+label+'</button>';}
 
@@ -470,7 +472,7 @@ const A={
     if(free.length<need){toast('在庫が足りません(在庫 '+free.length+'台 / 追加で必要 '+need+'台)');return;}
     o.devs=own.concat(free.slice(0,need)).map(d=>d.id);
     o.devs.forEach(d=>{const dv=DB.devices.find(x=>x.id===d);dv.state='renting';dv.order=id;});
-    o.noDel=need===0;o.activated=false;o.status=need?'delivery':'using';
+    o.noDel=need===0;o.activated=false;o.status=need?'delivery':'approved';
     mail(cust(o.cust).email,'【ご注文確定】'+id,cust(o.cust).name+' 様\nご注文を確定しました。\n'+(need?'お届け予定日: '+o.start+'\n追加でお届けする台数: '+need+'台(貴社保有端末 '+own.length+'台は配送不要)':'貴社保有の端末をご利用ください(配送はありません)。')+'\n台数: '+o.qty+'台\n見積番号: '+o.quote);
     toast('承認しました。確定メールを顧客へ送信(試作では下の「メール」に記録)');
   },
@@ -478,13 +480,14 @@ const A={
   cancelGo(id){const o=ord(id);S.modal=null;if(!o||o.status!=='pending'){toast(T('This order can no longer be cancelled here. Please contact us.','Đơn này không thể hủy tại đây. Vui lòng liên hệ chúng tôi.'));return;}o.status='cancelled';o.note=(o.note?o.note+' ':'')+'[Cancelled by customer]';sync('status',o);toast(T('Order cancelled.','Đã hủy đơn hàng.'));},
   reject(id){ord(id).status='cancelled';mail(cust(ord(id).cust).email,'【ご注文について】'+id,'申し訳ありませんが、ご注文をお受けできませんでした。');},
   start(id){ord(id).status='using';},
+  complete(id){const o=ord(id);o.status='completed';if(o.noDel)(o.devs||[]).forEach(d=>{const x=DB.devices.find(y=>y.id===d);if(x){x.state=x.holder===o.cust?'held':'stock';x.order=null;}});},
   activate(id){const o=ord(id);o.activated=true;mail(cust(o.cust).email,'【端末を有効化しました】'+id,cust(o.cust).name+' 様\n以下の端末の利用を有効化しました。\n'+imeiList(o.devs)+'\n利用期間: '+o.start+' 〜 '+o.end);toast('端末を有効化しました。顧客へ通知メールを送信(試作では「メール」に記録)');},
   toOnsite(id){const o=ord(id);o.status='onsite';o.devs.forEach(d=>DB.devices.find(x=>x.id===d).state='onsite');},
   ret(id){const o=ord(id);o.status='returned';o.devs.forEach(d=>{const dv=DB.devices.find(x=>x.id===d);dv.state=dv.holder===o.cust?'held':'stock';dv.order=null;});},
   dev(id){const d=DB.devices.find(x=>x.id===id);d.state=d.state==='repair'?'stock':'repair';},
   reset(){location.reload();}
 };
-['approve','reject','start','ret','toOnsite','activate'].forEach(n=>{const f=A[n];A[n]=function(id){f.apply(this,arguments);const o=ord(id);if(o)sync('status',o);};});
+['approve','reject','start','complete','ret','toOnsite','activate'].forEach(n=>{const f=A[n];A[n]=function(id){f.apply(this,arguments);const o=ord(id);if(o)sync('status',o);};});
 
 /* ---- 保存した注文の読み戻し(再読み込みしても消えない) ---- */
 function resetDevices(){DB.devices.forEach(d=>{d.state=d.holder?'held':(d.state==='repair'?'repair':'stock');d.order=null;});}
@@ -500,7 +503,7 @@ async function pull(){
       if(STL[row.status])o.status=row.status;o.activated=(row.activated==='Done'||row.activated==='済');if(row.devs&&row.devs.length)o.devs=row.devs;m.set(o.id,o);});
     DB.orders=[...m.values()];
     resetDevices();
-    DB.orders.forEach(o=>{if(o.product==='esim'||!o.devs||!o.devs.length)return;const st={delivery:'renting',using:'renting',onsite:'onsite'}[o.status];if(st)o.devs.forEach(id=>{const d=dv(id);if(d){d.state=st;d.order=o.id;}});});
+    DB.orders.forEach(o=>{if(o.product==='esim'||!o.devs||!o.devs.length)return;const st=o.status==='completed'?(o.noDel?null:'renting'):{delivery:'renting',approved:'renting',using:'renting',onsite:'onsite'}[o.status];if(st)o.devs.forEach(id=>{const d=dv(id);if(d){d.state=st;d.order=o.id;}});});
     render();
   }catch(_){}finally{pulling=false;}
 }
@@ -733,9 +736,11 @@ function portal(){
     inner='<div class="stack">'+fbar+(mine.map(o=>{
       const k=calc(o);
       const ES=o.product==='esim';
-      let steps=ES?[['pending',T('Pending approval','Chờ duyệt')],['issued',T('eSIM issued','Đã phát hành eSIM')]]:[['pending',T('Pending approval','Chờ duyệt')],['delivery',T('Delivery','Giao hàng')],['using',T('In use','Đang sử dụng')],['end',o.status==='onsite'?T('On-site','Đặt tại công ty'):(o.noDel?T('Completed','Hoàn tất'):T('Returned','Đã trả'))]];
-      let idx=ES?{pending:0,issued:1,cancelled:-1}[o.status]:{pending:0,delivery:1,using:2,onsite:3,returned:3,cancelled:-1}[o.status];
-      if(!ES&&o.noDel){steps.splice(1,1);if(idx>=2)idx--;}
+      const P0=['pending',T('Pending approval','Chờ duyệt')],U=['using',T('In use','Đang sử dụng')],C=['completed',T('Completed','Hoàn tất')];
+      let steps,idx;
+      if(ES){steps=[P0,['issued',T('eSIM issued','Đã phát hành eSIM')]];idx={pending:0,issued:1,cancelled:-1}[o.status];}
+      else if(o.noDel){steps=[P0,['approved',T('Approved · Ready to use','Đã duyệt · Sẵn sàng sử dụng')],U,C];idx={pending:0,approved:1,delivery:1,using:2,onsite:2,completed:3,returned:3,cancelled:-1}[o.status];}
+      else{steps=[P0,['delivery',T('In delivery','Đang giao hàng')],U,C,['returned',T('Device returned','Đã trả thiết bị')]];idx={pending:0,approved:1,delivery:1,using:2,onsite:2,completed:3,returned:4,cancelled:-1}[o.status];}
       return '<div class="card"><div class="row" style="align-items:center"><div style="flex:2 1 220px"><b>'+o.id+'</b> '+pill(o.status,o)+'<div class="muted small">'+T('Ordered','Ngày đặt')+': '+esc(ordAt(o))+'</div><div class="muted small">'+(ES?'eSIM '+pname(findPlan(o.plan)):'Wi-Fi')+' / '+esc(legTxt(o,cname))+' / '+o.qty+' × '+(ES?'eSIM':T('device','thiết bị'))+' / '+o.start+' ~ '+o.end+(ES||!k.dp?'':' ('+T('discount','chiết khấu')+' '+k.dp+'%)')+'</div>'+(ES?'':devLineC(o))+'</div>'+
       '<div style="flex:1 1 140px;text-align:right"><b>'+vnd(k.total)+'</b><div class="muted small">'+T('incl. tax','đã gồm thuế')+'</div></div><div style="flex:0 0 auto">'+btn('quote',o.id,T('View quotation','Xem báo giá'))+(o.status==='pending'?' '+btn('cancel',o.id,T('Cancel order','Hủy đơn'),'bad'):'')+'</div></div>'+
       (idx<0?'':'<div class="tl">'+steps.map((s,i)=>'<div class="'+(i<=idx?'done ':'')+(i===idx?'cur st-'+o.status+(o.noDel?' fin':''):'')+'">'+s[1]+'</div>').join('')+'</div>')+'</div>';
@@ -753,7 +758,7 @@ function vAccount(){
   const lab=o=>({delivery:T('Preparing delivery','Chuẩn bị giao'),using:T('On loan','Đang cho thuê'),onsite:T('On-site at your company','Đặt tại công ty bạn')}[o.status]);
   const rows=held.map(d=>{if(d.state==='held')return '<tr><td class="mono">'+d.id+'</td><td>'+d.model+'</td><td class="mono">'+d.imei+'</td><td class="mono">-</td><td class="mono">-</td><td><span class="pill info">'+T('Held at your company (ready to use)','Đang giữ tại công ty (sẵn sàng)')+'</span></td><td class="small">-</td></tr>';const o=ord(d.order),sim=DB.sims.find(x=>x.dev===d.id);return '<tr><td class="mono">'+d.id+'</td><td>'+d.model+'</td><td class="mono">'+d.imei+'</td><td class="mono">'+(sim?sim.no:'-')+'</td><td class="mono">'+o.id+'</td><td><span class="pill '+ST[o.status].cls+'">'+lab(o)+'</span></td><td class="small">'+(o.noDel?T('Your own device (no return)','Thiết bị của bạn (không cần trả)'):o.status==='onsite'?T('Long-term on-site','Đặt dài hạn'):o.end)+'</td></tr>';});
   const onsite=held.filter(d=>d.state!=='held'&&ord(d.order).status==='onsite').length;
-  const soon=held.filter(d=>d.state!=='held').filter(d=>{const o=ord(d.order);return o.status==='using'&&!o.noDel&&diff(TODAY,o.end)<=3;}).length;
+  const soon=held.filter(d=>d.state!=='held').filter(d=>{const o=ord(d.order);return ['using','completed'].includes(o.status)&&!o.noDel&&(o.status==='completed'||diff(TODAY,o.end)<=3);}).length;
   return '<div class="stack"><div class="grid g4"><div class="card kpi"><b>'+held.length+'</b><span>'+T('Devices with you','Thiết bị đang giữ')+'</span></div><div class="card kpi"><b>'+onsite+'</b><span>'+T('On-site at your company','Đặt tại công ty bạn')+'</span></div><div class="card kpi"><b>'+soon+'</b><span>'+T('Due back within 3 days','Sắp đến hạn trả (≤3 ngày)')+'</span></div></div>'+
   '<div class="card"><h2 style="margin-bottom:12px">'+T('Company information','Thông tin công ty')+'</h2><dl class="kv"><dt>'+T('Company name','Tên công ty')+'</dt><dd>'+esc(c.name)+'</dd><dt>'+T('Login ID','ID đăng nhập')+'</dt><dd class="mono">'+(a?a.id:'-')+'</dd><dt>'+T('Type','Loại')+'</dt><dd>'+(c.type==='corporate'?T('Corporate','Doanh nghiệp'):T('Individual','Cá nhân'))+'</dd><dt>'+T('VAT No. (Tax ID / MST)','Mã số thuế VAT (MST)')+'</dt><dd class="mono">'+(MSTS[c.id]||'-')+'</dd><dt>'+T('VAT rate','Thuế suất VAT')+'</dt><dd>'+vatLbl(c.id)+'</dd><dt>'+T('Contact person','Người liên hệ')+'</dt><dd>'+i.contact+'</dd><dt>'+T('Phone','Điện thoại')+'</dt><dd>'+i.phone+'</dd><dt>Email</dt><dd>'+esc(c.email)+'</dd><dt>'+T('Address','Địa chỉ')+'</dt><dd>'+i.addr+'</dd><dt>'+T('Wi-Fi rental discount','Chiết khấu thuê Wi-Fi')+'</dt><dd>'+c.disc+'%</dd></dl><p class="muted small" style="margin:12px 0 0">'+T('To change registered details, please contact MAYA VIETNAM.','Để thay đổi thông tin đăng ký, vui lòng liên hệ MAYA VIETNAM.')+'</p></div>'+
   '<div><h2 style="margin-bottom:8px">'+T('Devices currently with you','Thiết bị đang giữ')+'</h2>'+tbl([T('Device','Thiết bị'),T('Model','Mẫu'),'IMEI',T('SIM number','Số SIM'),T('Order','Đơn hàng'),T('Status','Trạng thái'),T('Return due','Hạn trả')],rows)+'<p class="muted small" style="margin:8px 0 0">'+T('The IMEI is used to report a lost or stolen device. Only your own devices are shown.','IMEI dùng để báo mất hoặc bị đánh cắp thiết bị. Chỉ hiển thị thiết bị của công ty bạn.')+'</p></div></div>';
@@ -768,9 +773,9 @@ function admin(){
 }
 function logistics(){
   const dl=DB.orders.filter(o=>o.product!=='esim'&&((o.status==='pending'&&!covered(o))||o.status==='delivery')&&diff(TODAY,o.start)<=7).sort((a,b)=>a.start.localeCompare(b.start));
-  const col=DB.orders.filter(o=>o.status==='using'&&!o.noDel&&diff(TODAY,o.end)<=3).sort((a,b)=>a.end.localeCompare(b.end));
+  const col=DB.orders.filter(o=>['using','completed'].includes(o.status)&&!o.noDel&&(o.status==='completed'||diff(TODAY,o.end)<=3)).sort((a,b)=>a.end.localeCompare(b.end));
   const on=DB.orders.filter(o=>o.status==='onsite');
-  return {dl,col,on,overdue:col.filter(o=>o.end<TODAY)};
+  return {dl,col,on,overdue:col.filter(o=>o.end<TODAY||o.status==='completed')};
 }
 function vDash(){
   const L=logistics(),stock=DB.devices.filter(d=>d.state==='stock').length;
@@ -789,27 +794,29 @@ function vDash(){
 }
 function devLineC(o){
   const ids=o.devs.length?o.devs:(o.pick||[]);if(!ids.length)return '';
-  const st=o.devs.length&&['delivery','using'].includes(o.status)?' · <b>'+(o.activated?T('Activated','Đã kích hoạt'):T('Waiting for activation','Chờ kích hoạt'))+'</b>':'';
+  const st=o.devs.length&&['approved','delivery','using'].includes(o.status)?' · <b>'+(o.activated?T('Activated','Đã kích hoạt'):T('Waiting for activation','Chờ kích hoạt'))+'</b>':'';
   return '<div class="muted small" style="margin-top:4px">'+(o.devs.length?T('Devices','Thiết bị'):T('Selected devices','Thiết bị đã chọn'))+': '+ids.map(id=>'<span class="mono">'+id+' · IMEI '+dv(id).imei+'</span>'+(uname(o.users,id)?' ('+esc(uname(o.users,id))+')':'')).join(', ')+st+'</div>';
 }
 function devCell(o){
-  if(o.devs.length)return o.devs.map(id=>id+'<div class="small muted">'+dv(id).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join('')+(['delivery','using'].includes(o.status)&&o.product!=='esim'?'<span class="pill '+(o.activated?'ok':'warn')+'">'+(o.activated?'有効化済':'要有効化')+'</span>':'');
+  if(o.devs.length)return o.devs.map(id=>id+'<div class="small muted">'+dv(id).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join('')+(['approved','delivery','using'].includes(o.status)&&o.product!=='esim'?'<span class="pill '+(o.activated?'ok':'warn')+'">'+(o.activated?'有効化済':'要有効化')+'</span>':'');
   if(o.status==='pending'&&o.product!=='esim')return (o.pick&&o.pick.length?'指定: '+o.pick.map(id=>id+'<div class="small muted">'+dv(id).imei+(uname(o.users,id)?' · '+esc(uname(o.users,id)):'')+'</div>').join(''):'')+(covered(o)?'<span class="pill ok">配送不要(自社保有)</span>':(o.extra?'<span class="pill warn">配送必要(追加 '+o.extra+'台)</span>':''));
   return '-';
 }
 function actionsFor(o){
   const a=[];
-  if(o.product!=='esim'&&['delivery','using'].includes(o.status)&&!o.activated)a.push(btn('activate',o.id,'端末を有効化','pri'));
+  if(o.product!=='esim'&&['approved','delivery','using'].includes(o.status)&&!o.activated)a.push(btn('activate',o.id,'端末を有効化','pri'));
   if(o.status==='pending'){a.push(btn('approve',o.id,'承認','pri'),btn('reject',o.id,'却下','bad'));}
   if(o.status==='delivery')a.push(btn('start',o.id,'デリバリー完了'));
-  if(o.status==='using'){const c=cust(o.cust);if(c.type==='corporate')a.push(btn('toOnsite',o.id,'先方設置へ'));a.push(btn('ret',o.id,o.noDel?'利用終了':'返却受領'));}
+  if(o.status==='approved')a.push(btn('start',o.id,'利用開始'));
+  if(o.status==='using'){const c=cust(o.cust);if(c.type==='corporate')a.push(btn('toOnsite',o.id,'先方設置へ'));a.push(btn('complete',o.id,'利用終了'));}
+  if(o.status==='completed'&&!o.noDel)a.push(btn('ret',o.id,'端末返却受領'));
   if(o.status==='onsite')a.push(btn('ret',o.id,'回収'));
   a.push(btn('quote',o.id,'見積'));
   return '<div class="acts">'+a.join('')+'</div>';
 }
 function vOrders(){
   const f=S.filter,q=S.q.trim().toLowerCase();
-  const list=DB.orders.filter(o=>(f==='all'||(f==='open'?['pending','delivery','using','onsite'].includes(o.status):o.status===f))&&(!q||(o.id+' '+cust(o.cust).name+' '+o.devs.join(' ')).toLowerCase().includes(q))).sort((a,b)=>b.id.localeCompare(a.id));
+  const list=DB.orders.filter(o=>(f==='all'||(f==='open'?['pending','approved','delivery','using','onsite','completed'].includes(o.status):o.status===f))&&(!q||(o.id+' '+cust(o.cust).name+' '+o.devs.join(' ')).toLowerCase().includes(q))).sort((a,b)=>b.id.localeCompare(a.id));
   const opts=[['all','すべての状態'],['open','進行中']].concat(Object.keys(ST).map(k=>[k,ST[k].code+' '+ST[k].label]));
   const head=['','注文番号','顧客','端末','#合計(税込)','期間','状態','操作'].map(x=>'<th'+(x[0]==='#'?' class="num"':'')+'>'+x.replace(/^#/,'')+'</th>').join('');
   const rows=list.map(o=>'<tr><td style="width:34px"><input type="checkbox" aria-label="選択"></td><td><span class="mono">'+o.id+'</span><div class="small muted">'+o.created+'</div></td><td><b>'+esc(cust(o.cust).name)+'</b><div class="small muted">'+(o.product==='esim'?'eSIM':'Wi-Fi '+packsTxt(o,1)+(o.ins&&o.ins!=='none'?'+保険':''))+' / '+legTxt(o,cj)+' / '+o.qty+qu(o)+'</div></td><td class="mono">'+devCell(o)+'</td><td class="num"><b>'+vnd(calc(o).total)+'</b></td><td class="small">'+o.start+'<br>〜 '+o.end+'</td><td>'+pill(o.status,o)+'</td><td>'+actionsFor(o)+'</td></tr>').join('');
@@ -818,7 +825,7 @@ function vOrders(){
 }
 function vCust(){
   const can=S.role==='admin';
-  return '<div class="stack">'+tbl(['顧客','Tax ID','ログインID','区分','割引率','メール','#進行中の注文','操作'],DB.customers.map(c=>{const a=DB.acc.find(x=>x.cust===c.id);return '<tr><td>'+esc(c.name)+'</td><td class="mono">'+(MSTS[c.id]||'-')+'</td><td class="mono">'+(a?a.id:'-')+'</td><td>'+(c.type==='corporate'?'企業':'個人')+'</td><td>'+(can?'<select data-disc="'+c.id+'" style="width:90px">'+[0,5,10,15,20].map(v=>'<option'+(c.disc===v?' selected':'')+' value="'+v+'">'+v+'%</option>').join('')+'</select>':c.disc+'%')+'</td><td class="small">'+esc(c.email)+'</td><td class="num">'+DB.orders.filter(o=>o.cust===c.id&&['pending','delivery','using','onsite'].includes(o.status)).length+'</td><td>'+(can?btn('reissue',c.id,'パスワード再発行'):'')+'</td></tr>';}))+
+  return '<div class="stack">'+tbl(['顧客','Tax ID','ログインID','区分','割引率','メール','#進行中の注文','操作'],DB.customers.map(c=>{const a=DB.acc.find(x=>x.cust===c.id);return '<tr><td>'+esc(c.name)+'</td><td class="mono">'+(MSTS[c.id]||'-')+'</td><td class="mono">'+(a?a.id:'-')+'</td><td>'+(c.type==='corporate'?'企業':'個人')+'</td><td>'+(can?'<select data-disc="'+c.id+'" style="width:90px">'+[0,5,10,15,20].map(v=>'<option'+(c.disc===v?' selected':'')+' value="'+v+'">'+v+'%</option>').join('')+'</select>':c.disc+'%')+'</td><td class="small">'+esc(c.email)+'</td><td class="num">'+DB.orders.filter(o=>o.cust===c.id&&['pending','approved','delivery','using','onsite','completed'].includes(o.status)).length+'</td><td>'+(can?btn('reissue',c.id,'パスワード再発行'):'')+'</td></tr>';}))+
   '<p class="muted small" style="margin:0">割引率とログインIDは1か所だけで管理します(現在の表計算では割引が3か所に分かれています)。'+(can?'':'割引の変更とパスワード再発行は管理者のみ。')+'</p></div>';
 }
 function vDev(){
