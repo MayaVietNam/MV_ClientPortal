@@ -175,6 +175,11 @@ main{min-width:0}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}.kv dt{color:var(--muted);font-size:12px;padding-top:2px}.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
 
 .modal.wide{max-width:880px}
+.hlist{display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.hlist.slide-next{animation:slN .28s ease-out}.hlist.slide-prev{animation:slP .28s ease-out}
+@keyframes slN{from{transform:translateX(48px);opacity:0}to{transform:none;opacity:1}}@keyframes slP{from{transform:translateX(-48px);opacity:0}to{transform:none;opacity:1}}
+.pager{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:4px}.pager .sm{min-width:36px}.pager .sm.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.pager .sm[disabled]{opacity:.4;cursor:default}
+@media (prefers-reduced-motion:reduce){.hlist.slide-next,.hlist.slide-prev{animation:none}}
 .modal table.cf{min-width:0;width:100%;table-layout:auto}.modal table.cf td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line)}.modal table.cf td[colspan]{border-bottom:0}.modal table.cf tr:last-child td{border-bottom:0}.modal table.cf td:last-child{overflow-wrap:anywhere}
 .paperwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;margin:12px 0}
 .paper{width:794px;background:#fff;color:#222;font-family:"Noto Serif","Times New Roman",serif;font-size:11px;line-height:1.45;padding:26px 30px}
@@ -298,7 +303,7 @@ DB.devices.find(x=>x.id==='D13').state='repair';
 mk('MYVN-0006','akebono','TH',3,-1,5,'issued',[]);Object.assign(DB.orders[DB.orders.length-1],{product:'esim',plan:'TH|q|10GB/10days',email:'staff@akebono.example',addr:''});
 seq=6;
 
-const S={role:null,cust:null,tab:null,modal:null,toast:'',filter:'all',q:'',hf:{prod:'all',st:'all',q:'',d1:'',d2:''},err:'',uid:''};
+const S={role:null,cust:null,tab:null,modal:null,toast:'',filter:'all',q:'',hf:{prod:'all',st:'all',q:'',d1:'',d2:'',o:'desc',pg:0,sl:''},err:'',uid:''};
 const form={product:'wifi',etype:'d',plan:'TH|d|2GB/day',email:'',country:'JP',pack:'5GB',qty:2,sel:[],users:{},legs:[],ins:'none',rname:'',rphone:'',extra:0,start:day(3),end:day(7),addr:'',note:'',blocks:[newBlock()]};
 S.lang=(()=>{try{return localStorage.getItem('mv_lang')==='en'?'en':'vi';}catch(_){return 'vi';}})();
 const T=(en,vi)=>S.lang==='vi'?vi:en;
@@ -439,7 +444,8 @@ const A={
   addBLeg(id){const b=form.blocks[+id];if(!b)return;const L=b.legs.length?b.legs[b.legs.length-1]:b;const c=CT.map(r=>r[0]).find(x=>x!==L.country)||'TH';b.legs.push({country:c,pack:defPack(c),start:L.end,end:add(L.end,2)});},
   delBLeg(id){const [i,j]=String(id).split(':');const b=form.blocks[+i];if(b)b.legs.splice(+j,1);},
   delBlock(id){if(form.blocks.length>1)form.blocks.splice(+id,1);},
-  hfClear(){S.hf={prod:'all',st:'all',q:'',d1:'',d2:''};},
+  hfClear(){S.hf={prod:'all',st:'all',q:'',d1:'',d2:'',o:S.hf.o,pg:0,sl:''};},
+  hPage(id){const cur=S.hf.pg||0,to=id==='next'?cur+1:id==='prev'?cur-1:Number(id);if(!(to>=0))return;S.hf.sl=to>cur?'next':to<cur?'prev':'';S.hf.pg=to;},
   tab(id){S.tab=id;if(id==='history'||id==='account')pull();},
   filter(id){S.filter=id;},
   quote(id){S.modal={type:'quote',id};},
@@ -559,11 +565,12 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const el=e.target;
   if(el.dataset.q!==undefined){S.q=el.value;render();const n=document.getElementById('q');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
-  if(el.dataset.hq!==undefined){S.hf.q=el.value;render();const n=document.getElementById('hq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
-  if(el.dataset.hd1!==undefined){S.hf.d1=el.value;render();return;}
-  if(el.dataset.hd2!==undefined){S.hf.d2=el.value;render();return;}
-  if(el.dataset.hp!==undefined){S.hf.prod=el.value;render();return;}
-  if(el.dataset.hs!==undefined){S.hf.st=el.value;render();return;}
+  if(el.dataset.hq!==undefined){S.hf.q=el.value;S.hf.pg=0;render();const n=document.getElementById('hq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
+  if(el.dataset.hd1!==undefined){S.hf.d1=el.value;S.hf.pg=0;render();return;}
+  if(el.dataset.hd2!==undefined){S.hf.d2=el.value;S.hf.pg=0;render();return;}
+  if(el.dataset.hp!==undefined){S.hf.prod=el.value;S.hf.pg=0;render();return;}
+  if(el.dataset.hs!==undefined){S.hf.st=el.value;S.hf.pg=0;render();return;}
+  if(el.dataset.ho!==undefined){S.hf.o=el.value==='desc'?'desc':'asc';S.hf.pg=0;render();return;}
   if(el.dataset.bl!==undefined){const l=(form.blocks[+el.dataset.b]||{legs:[]}).legs[+el.dataset.bl],f=el.dataset.bf;if(!l)return;l[f]=el.value;if(f==='country'){if(!availPacks(l.country).includes(l.pack))l.pack=defPack(l.country);render();return;}est();return;}
   if(el.dataset.bf!==undefined){const b=form.blocks[+el.dataset.b];if(!b)return;const f=el.dataset.bf;
     if(f==='sel'){const id=el.dataset.bid;b.sel=el.checked?b.sel.concat(id):b.sel.filter(x=>x!==id);est();render();return;}
@@ -768,13 +775,15 @@ function portal(){
   }else if(S.tab==='account'){
     inner=vAccount();
   }else{
-    const all=DB.orders.filter(o=>o.cust===S.cust).sort((a,b)=>ordAt(a).localeCompare(ordAt(b))||a.id.localeCompare(b.id)),H=S.hf,hq=H.q.trim().toLowerCase();
+    const all=DB.orders.filter(o=>o.cust===S.cust).sort((a,b)=>ordAt(a).localeCompare(ordAt(b))||a.id.localeCompare(b.id)),H=S.hf,hq=H.q.trim().toLowerCase();if(H.o!=='asc')all.reverse();
     const mine=all.filter(o=>(H.prod==='all'||(H.prod==='esim')===(o.product==='esim'))&&(H.st==='all'||o.status===H.st)&&(!H.d1||ordAt(o).slice(0,10)>=H.d1)&&(!H.d2||ordAt(o).slice(0,10)<=H.d2)&&(!hq||[ordAt(o),o.id,o.note,o.plan,o.pack,legsOf(o).map(l=>cname(l.country)).join(' '),(o.devs||[]).join(' '),(o.pick||[]).join(' '),Object.values(o.users||{}).join(' ')].join(' ').toLowerCase().includes(hq)));
+    const PS=10,PN=Math.max(1,Math.ceil(mine.length/PS));if((H.pg||0)>=PN)H.pg=PN-1;const PG=H.pg||0,SL=H.sl||'';H.sl='';
     const fbar='<div class="tools"><input id="hq" data-hq type="search" placeholder="'+T('Search order no., Budget Code, user, device…','Tìm mã đơn, Budget Code, người dùng, thiết bị…')+'" value="'+esc(H.q)+'" aria-label="'+T('Search','Tìm kiếm')+'">'+
       '<select data-hp aria-label="'+T('Product','Sản phẩm')+'">'+[['all',T('All products','Tất cả sản phẩm')],['wifi','Wi-Fi'],['esim','eSIM']].map(x=>'<option value="'+x[0]+'"'+(H.prod===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+
+      '<select data-ho aria-label="'+T('Sort','Sắp xếp')+'"><option value="asc"'+(H.o==='asc'?' selected':'')+'>'+T('Oldest first','Cũ nhất trước')+'</option><option value="desc"'+(H.o!=='asc'?' selected':'')+'>'+T('Newest first','Mới nhất trước')+'</option></select>'+
       '<select data-hs aria-label="'+T('Status','Trạng thái')+'"><option value="all">'+T('All statuses','Tất cả trạng thái')+'</option>'+Object.keys(STL).map(k=>'<option value="'+k+'"'+(H.st===k?' selected':'')+'>'+T(STL[k][0],STL[k][1])+'</option>').join('')+'</select>'+
-      '<label class="small muted" style="display:flex;align-items:center;gap:6px;flex:1 1 100%">'+T('Order date','Ngày đặt')+'<input type="date" data-hd1 value="'+H.d1+'" aria-label="'+T('From','Từ')+'" style="flex:0 1 160px"> ~ <input type="date" data-hd2 value="'+H.d2+'" aria-label="'+T('To','Đến')+'" style="flex:0 1 160px">'+(H.d1||H.d2||H.q||H.prod!=='all'||H.st!=='all'?' <button class="sm" data-a="hfClear" data-id="x">'+T('Clear filters','Xóa lọc')+'</button>':'')+'<span style="margin-left:auto">'+mine.length+' / '+all.length+'</span></label></div>';
-    inner='<div class="stack">'+fbar+(mine.map(o=>{
+      '<label class="small muted" style="display:flex;align-items:center;gap:6px;flex:1 1 100%">'+T('Order date','Ngày đặt')+'<input type="date" data-hd1 value="'+H.d1+'" aria-label="'+T('From','Từ')+'" style="flex:0 1 160px"> ~ <input type="date" data-hd2 value="'+H.d2+'" aria-label="'+T('To','Đến')+'" style="flex:0 1 160px">'+(H.d1||H.d2||H.q||H.prod!=='all'||H.st!=='all'?' <button class="sm" data-a="hfClear" data-id="x">'+T('Clear filters','Xóa lọc')+'</button>':'')+'<span style="margin-left:auto">'+(mine.length?(PG*PS+1)+'–'+Math.min(mine.length,PG*PS+PS):0)+' / '+mine.length+(mine.length!==all.length?' ('+all.length+')':'')+'</span></label></div>';
+    inner='<div class="stack">'+fbar+'<div class="hlist'+(SL?' slide-'+SL:'')+'">'+(mine.slice(PG*PS,PG*PS+PS).map(o=>{
       const k=calc(o);
       const ES=o.product==='esim';
       const P0=['pending',T('Pending approval','Chờ duyệt')],U=['using',T('In use','Đang sử dụng')],C=['completed',T('Completed','Hoàn tất')];
@@ -785,7 +794,7 @@ function portal(){
       return '<div class="card"><div class="row" style="align-items:center"><div style="flex:2 1 220px"><b>'+o.id+'</b> '+pill(o.status,o)+'<div class="muted small">'+T('Ordered','Ngày đặt')+': '+esc(ordAt(o))+'</div><div class="muted small">'+(ES?'eSIM '+pname(findPlan(o.plan)):'Wi-Fi')+' / '+esc(legTxt(o,cname))+' / '+o.qty+' × '+(ES?'eSIM':T('device','thiết bị'))+' / '+o.start+' ~ '+o.end+(ES||!k.dp?'':' ('+T('discount','chiết khấu')+' '+k.dp+'%)')+'</div>'+(ES?'':devLineC(o))+'</div>'+
       '<div style="flex:1 1 140px;text-align:right"><b>'+vnd(k.total)+'</b><div class="muted small">'+T('incl. tax','đã gồm thuế')+'</div></div><div style="flex:0 0 auto">'+btn('quote',o.id,T('View quotation','Xem báo giá'))+(o.status==='pending'?' '+btn('cancel',o.id,T('Cancel order','Hủy đơn'),'bad'):'')+'</div></div>'+
       (idx<0?'':'<div class="tl">'+steps.map((s,i)=>'<div class="'+(i<=idx?'done ':'')+(i===idx?'cur st-'+o.status+(o.noDel?' fin':''):'')+'">'+s[1]+'</div>').join('')+'</div>')+'</div>';
-    }).join('')||'<div class="card muted">'+(all.length?T('No orders match the filter.','Không có đơn hàng phù hợp.'):T('No orders yet.','Chưa có đơn hàng nào.'))+'</div>')+'</div>';
+    }).join('')||'<div class="card muted">'+(all.length?T('No orders match the filter.','Không có đơn hàng phù hợp.'):T('No orders yet.','Chưa có đơn hàng nào.'))+'</div>')+'</div>'+(PN>1?'<nav class="pager" aria-label="'+T('Pages','Trang')+'">'+'<button class="sm" data-a="hPage" data-id="prev"'+(PG<=0?' disabled':'')+' aria-label="'+T('Previous page','Trang trước')+'">‹</button>'+Array.from({length:PN},(_,i)=>i).filter(i=>i===0||i===PN-1||Math.abs(i-PG)<=1).map((i,k,arr)=>(k&&i-arr[k-1]>1?'<span class="muted">…</span>':'')+'<button class="sm'+(i===PG?' on':'')+'" data-a="hPage" data-id="'+i+'"'+(i===PG?' aria-current="page"':'')+'>'+(i+1)+'</button>').join('')+'<button class="sm" data-a="hPage" data-id="next"'+(PG>=PN-1?' disabled':'')+' aria-label="'+T('Next page','Trang sau')+'">›</button></nav>':'')+'</div>';
   }
   return shell(inner);
 }
@@ -990,7 +999,10 @@ A.prod=id=>{form.product=id;if(id==='esim'){if(!ES[form.country])form.country='T
 A.etype=id=>{form.etype=id;fixPlan();};
 A.lang=id=>{S.lang=id==='en'?'en':'vi';try{localStorage.setItem('mv_lang',S.lang);}catch(_){}};
 A.reissue=id=>{const a=DB.acc.find(x=>x.cust===id);a.pass=gen();S.modal={type:'pass',id:a.id,pass:a.pass};};
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='upw'||e.target.id==='uid'||e.target.id==='pick'||e.target.id==='oemail'||e.target.id==='ocode')){const b=document.querySelector('[data-a=loginC],[data-a=loginS],[data-a=otpSend],[data-a=otpVerify]');if(b)b.click();}});
+{let sx=0,sy=0,on=false;
+document.addEventListener('touchstart',e=>{const t=e.touches[0];on=!!e.target.closest&&!!e.target.closest('.hlist');sx=t.clientX;sy=t.clientY;},{passive:true});
+document.addEventListener('touchend',e=>{if(!on)return;on=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.5)return;const b=document.querySelector('[data-a=hPage][data-id='+(dx<0?'next':'prev')+']');if(b&&!b.disabled)b.click();},{passive:true});}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='upw'||e.target.id==='uid'||e.target.id==='pick'||e.target.id==='oemail'||e.target.id==='opw'||e.target.id==='oid'||e.target.id==='ocode')){const b=document.querySelector('[data-a=loginC],[data-a=loginS],[data-a=otpSend],[data-a=otpVerify]');if(b)b.click();}});
 function authView(portal,formHtml,top){
   const art='<svg class="auth-art" viewBox="0 0 520 520" fill="none" aria-hidden="true"><g stroke="#fff" stroke-opacity=".08" stroke-width="2"><circle cx="260" cy="260" r="90"/><circle cx="260" cy="260" r="150"/><circle cx="260" cy="260" r="210"/><circle cx="260" cy="260" r="260"/></g><g stroke="#E02038" stroke-width="10" stroke-linecap="round"><path d="M110 150a190 190 0 0 1 80-60" opacity=".95"/><path d="M82 118a235 235 0 0 1 100-80" opacity=".6"/><path d="M52 84a280 280 0 0 1 120-98" opacity=".3"/></g></svg>';
   return '<div class="auth"><section class="auth-brand">'+art+'<div class="auth-center"><img class="auth-logo" src="'+LG_L+'" alt="ez - Everything\'s easier"><div class="auth-pw">Powered by <b>MAYA VIETNAM</b></div></div></section>'+
@@ -999,9 +1011,9 @@ function authView(portal,formHtml,top){
 
 /* ---- OTP(メールの6桁コード)ログイン。公開版(OTP_MODE=true)だけで使う ---- */
 const OTP_MODE=true;
-S.sess=null;S.exp=0;S.otp={step:1,email:'',busy:false,msg:''};
+S.sess=null;S.exp=0;S.otp={step:1,id:'',email:'',busy:false,msg:''};
 function sessExpired(){if(S.sess&&S.exp&&Date.now()>S.exp){endSession(T('Your session has expired. Please log in again.','Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'));return true;}return false;}
-function endSession(msg){S.role=null;S.cust=null;S.modal=null;S.sess=null;S.exp=0;S.otp={step:1,email:'',busy:false,msg:msg||''};try{sessionStorage.removeItem('mv_sess');}catch(_){}render();}
+function endSession(msg){S.role=null;S.cust=null;S.modal=null;S.sess=null;S.exp=0;S.otp={step:1,id:'',email:'',busy:false,msg:msg||''};try{sessionStorage.removeItem('mv_sess');}catch(_){}render();}
 function startSession(j,keep){
   const p=j.profile||{};
   DB.customers=DB.customers.filter(c=>c.id!==p.id).concat({id:p.id,name:p.name||p.id,type:p.type==='individual'?'individual':'corporate',disc:+p.disc||0,email:j.email||''});
@@ -1011,32 +1023,36 @@ function startSession(j,keep){
   if(!keep){try{sessionStorage.setItem('mv_sess',JSON.stringify(j));}catch(_){}}
   pull();
 }
-async function otpCall(q){const r=await fetch(ORDER_HOOK.url+'?'+q);return r.json();}
+async function otpCall(body){const r=await fetch(ORDER_HOOK.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});return r.json();}   /* パスワード・コードはURLに載せず、本文(POST)で送る */
+const OTPERR=()=>({login:T('Company ID, password or email is incorrect.','Mã công ty, mật khẩu hoặc email không đúng.'),locked:T('Too many attempts. Please try again in 15 minutes.','Nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.'),rate:T('Too many requests. Please wait a few minutes and try again.','Yêu cầu quá nhiều. Vui lòng đợi vài phút rồi thử lại.')});
 A.otpSend=async()=>{
-  const em=(document.getElementById('oemail').value||'').trim().toLowerCase();S.otp.email=em;
-  if(!/^\S+@\S+\.\S+$/.test(em)){S.otp.msg=T('Please enter a valid email address','Vui lòng nhập email hợp lệ');return;}
-  S.otp.busy=true;S.otp.msg='';S.otp.email=em;render();
-  try{await otpCall('action=otp&email='+encodeURIComponent(em));S.otp={step:2,email:em,busy:false,msg:''};}
-  catch(_){S.otp.busy=false;S.otp.msg=T('Could not connect. Please try again.','Không thể kết nối. Vui lòng thử lại.');}
+  const id=(document.getElementById('oid').value||'').trim(),pw=document.getElementById('opw').value||'',em=(document.getElementById('oemail').value||'').trim().toLowerCase();
+  S.otp.id=id;S.otp.email=em;
+  if(!id||!pw||!/^\S+@\S+\.\S+$/.test(em)){S.otp.msg=T('Please enter your company ID, password and email.','Vui lòng nhập mã công ty, mật khẩu và email.');return;}
+  S.otp.busy=true;S.otp.msg='';render();
+  try{const j=await otpCall({type:'login',id,pw,email:em});
+    if(j.ok){S.otp={step:2,id,email:em,busy:false,msg:''};}
+    else{S.otp.busy=false;S.otp.msg=OTPERR()[j.error]||OTPERR().login;}
+  }catch(_){S.otp.busy=false;S.otp.msg=T('Could not connect. Please try again.','Không thể kết nối. Vui lòng thử lại.');}
   render();
 };
 A.otpVerify=async()=>{
   const code=(document.getElementById('ocode').value||'').trim();
   if(!/^\d{6}$/.test(code)){S.otp.msg=T('Enter the 6-digit code','Nhập mã gồm 6 chữ số');return;}
   S.otp.busy=true;S.otp.msg='';render();
-  try{const j=await otpCall('action=verify&email='+encodeURIComponent(S.otp.email)+'&code='+encodeURIComponent(code));
+  try{const j=await otpCall({type:'verify',id:S.otp.id,email:S.otp.email,code});
     if(j.ok){S.otp.busy=false;startSession(j);render();return;}
-    S.otp.busy=false;S.otp.msg=j.error==='locked'?T('Too many attempts. Please request a new code later.','Nhập sai quá nhiều lần. Vui lòng yêu cầu mã mới sau.'):T('Incorrect or expired code.','Mã không đúng hoặc đã hết hạn.');
+    S.otp.busy=false;S.otp.msg=j.error==='locked'?T('Too many attempts. Please sign in again later.','Nhập sai quá nhiều lần. Vui lòng đăng nhập lại sau.'):T('Incorrect or expired code.','Mã không đúng hoặc đã hết hạn.');
   }catch(_){S.otp.busy=false;S.otp.msg=T('Could not connect. Please try again.','Không thể kết nối. Vui lòng thử lại.');}
   render();
 };
-A.otpBack=()=>{S.otp={step:1,email:S.otp.email,busy:false,msg:''};};
+A.otpBack=()=>{S.otp={step:1,id:S.otp.id,email:S.otp.email,busy:false,msg:''};};
 function otpCard(){
   const o=S.otp,x=T;
   const err=o.msg?'<div class="pill bad" style="white-space:normal">'+esc(o.msg)+'</div>':'';
   const f=o.step===1
-   ?'<h1>'+x('Customer login','Đăng nhập khách hàng')+'</h1><div class="auth-stack"><div><label for="oemail">'+x('Email','Email')+'</label><input id="oemail" type="email" autocomplete="email" value="'+esc(o.email)+'" placeholder="name@company.com"></div>'+err+'<button class="pri" data-a="otpSend"'+(o.busy?' disabled':'')+'>'+(o.busy?x('Sending...','Đang gửi...'):x('Send login code','Gửi mã đăng nhập'))+'</button></div><div class="auth-note">'+x('Enter the email address registered with MAYA VIETNAM. We will send you a 6-digit code.','Nhập email đã đăng ký với MAYA VIETNAM. Chúng tôi sẽ gửi mã gồm 6 chữ số.')+'</div>'
-   :'<h1>'+x('Enter your code','Nhập mã')+'</h1><div class="auth-stack"><p class="muted small" style="margin:0">'+x('If this email is registered, a 6-digit code has been sent to ','Nếu email đã đăng ký, mã 6 chữ số đã được gửi tới ')+'<b>'+esc(o.email)+'</b>. '+x('It is valid for 10 minutes.','Mã có hiệu lực trong 10 phút.')+'</p><div><label for="ocode">'+x('6-digit code','Mã 6 chữ số')+'</label><input id="ocode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>'+err+'<button class="pri" data-a="otpVerify"'+(o.busy?' disabled':'')+'>'+(o.busy?x('Checking...','Đang kiểm tra...'):x('Log in','Đăng nhập'))+'</button><button class="sm" data-a="otpBack">'+x('Use a different email / resend','Dùng email khác / gửi lại')+'</button></div>';
+   ?'<h1>'+x('Customer login','Đăng nhập khách hàng')+'</h1><div class="auth-stack"><div><label for="oid">'+x('Company ID','Mã công ty')+'</label><input id="oid" autocomplete="username" autocapitalize="off" spellcheck="false" value="'+esc(o.id)+'"></div><div><label for="opw">'+x('Password','Mật khẩu')+'</label><input id="opw" type="password" autocomplete="current-password"></div><div><label for="oemail">'+x('Email','Email')+'</label><input id="oemail" type="email" autocomplete="email" value="'+esc(o.email)+'" placeholder="name@company.com"></div>'+err+'<button class="pri" data-a="otpSend"'+(o.busy?' disabled':'')+'>'+(o.busy?x('Checking...','Đang kiểm tra...'):x('Send login code','Gửi mã đăng nhập'))+'</button></div><div class="auth-note">'+x('Enter the company ID and password issued by MAYA VIETNAM, and your registered email. We will send a 6-digit code to that email.','Nhập mã công ty và mật khẩu do MAYA VIETNAM cấp, cùng email đã đăng ký. Chúng tôi sẽ gửi mã gồm 6 chữ số tới email đó.')+'</div>'
+   :'<h1>'+x('Enter your code','Nhập mã')+'</h1><div class="auth-stack"><p class="muted small" style="margin:0">'+x('A 6-digit code has been sent to ','Mã 6 chữ số đã được gửi tới ')+'<b>'+esc(o.email)+'</b>. '+x('It is valid for 10 minutes.','Mã có hiệu lực trong 10 phút.')+'</p><div><label for="ocode">'+x('6-digit code','Mã 6 chữ số')+'</label><input id="ocode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>'+err+'<button class="pri" data-a="otpVerify"'+(o.busy?' disabled':'')+'>'+(o.busy?x('Checking...','Đang kiểm tra...'):x('Log in','Đăng nhập'))+'</button><button class="sm" data-a="otpBack">'+x('Back / resend','Quay lại / gửi lại')+'</button></div>';
   return authView(true,f,langBar());
 }
 try{if(OTP_MODE){const j=JSON.parse(sessionStorage.getItem('mv_sess')||'null');if(j&&j.exp>Date.now()&&j.s){setTimeout(()=>{startSession(j,true);render();},0);}}}catch(_){}
