@@ -399,17 +399,17 @@ function newOrderMails(o){
 }
 /* ---- 注文の自動連携(メール送信 + スプレッドシート反映) ----
    url に Google Apps Script のウェブアプリURLを入れると、注文・状態変更のたびに送信される。空のままなら試作の記録だけ。 */
-const ORDER_HOOK={url:'https://script.google.com/macros/s/AKfycbwvQ0HWBdINSrjgVyAkH6u9lt-spu8Pv5tjStwip6tpIwcWyZ27kV3ZO-nKfd8_MDFs/exec',token:'vovy53KmhXYSD-TFo7ylKZzcZpmBupIoH3MY6wF_jzs'};
+const ORDER_HOOK={url:'https://script.google.com/macros/s/AKfycbwvQ0HWBdINSrjgVyAkH6u9lt-spu8Pv5tjStwip6tpIwcWyZ27kV3ZO-nKfd8_MDFs/exec',token:''};
 function hookBody(o,type){
   const c=cust(o.cust),k=calc(o),E=o.product==='esim';
   const M=type==='order'?newOrderMails(o):null;
-  return {type,token:ORDER_HOOK.token,custId:o.cust,raw:JSON.stringify(o),devIds:(o.devs||[]).join(','),staffSubject:M&&M.staff.subject,staffBody:M&&M.staff.body,custSubject:M&&M.cus.subject,custBody:M&&M.cus.body,orderId:o.id,status:o.status,statusLabel:STL[o.status][0]+' / '+STL[o.status][1],created:o.created,customer:c.name,taxId:MSTS[c.id]||'',
+  return {type,token:ORDER_HOOK.token||undefined,s:S.sess||undefined,custId:o.cust,raw:JSON.stringify(o),devIds:(o.devs||[]).join(','),staffSubject:M&&M.staff.subject,staffBody:M&&M.staff.body,custSubject:M&&M.cus.subject,custBody:M&&M.cus.body,orderId:o.id,status:o.status,statusLabel:STL[o.status][0]+' / '+STL[o.status][1],created:o.created,customer:c.name,taxId:MSTS[c.id]||'',
    customerEmail:o.email||c.email,product:E?'eSIM':'Wi-Fi',plan:E?findPlan(o.plan).en:packsTxt(o,1)+(o.ins&&o.ins!=='none'?' + '+insTxt(o,1):''),country:legsOf(o).length>1?legsOf(o).map(l=>cen(l.country)+' '+l.pack+' '+l.start+'~'+l.end).join(' / '):cen(o.country),qty:o.qty,start:o.start,end:o.end,days:k.days,
    discountPct:E?0:k.dp,subtotal:Math.round(k.sub),discountAmt:Math.round(k.dsc||0),vat:Math.round(k.vat),total:Math.round(k.total),
    delivery:E?'-':(o.noDel?'Not required / Không cần':'Required / Cần giao'),address:delTo(o),note:o.note||'',quote:o.quote,devices:imeiList(o.devs&&o.devs.length?o.devs:(o.pick||[]),o.users),activated:o.product==='esim'?'-':(o.activated?'Done':'Pending')};
 }
 function sync(type,o){
-  if(!ORDER_HOOK.url)return;
+  if(!ORDER_HOOK.url||sessExpired())return;
   try{fetch(ORDER_HOOK.url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(hookBody(o,type))});}catch(_){}
 }
 function toast(m){S.toast=m;clearTimeout(toast.h);toast.h=setTimeout(()=>{S.toast='';render()},2600);}
@@ -423,7 +423,7 @@ function btn(a,id,label,cls){return '<button class="sm '+(cls||'')+'" data-a="'+
 const A={
   loginC(){S.role='customer';S.cust=document.getElementById('loginCust').value;S.tab='order';},
   loginA(id){S.role=id;S.tab='dash';},
-  logout(){S.role=null;S.cust=null;S.modal=null;},
+  logout(){endSession('');},
   addLeg(){const L=form.legs.length?form.legs[form.legs.length-1]:{end:form.end,country:form.country};const c=(CT.map(r=>r[0]).find(x=>x!==L.country)||'TH'),a=availPacks(c);form.legs.push({country:c,pack:defPack(c),start:L.end,end:add(L.end,2)});},
   delLeg(id){form.legs.splice(+id,1);},
   addBlock(){if(form.blocks.length>=10){toast(T('Up to 10 orders at a time','Tối đa 10 đơn mỗi lần'));return;}const L=form.blocks[form.blocks.length-1],b=newBlock();if(L){b.addr=L.addr;b.rname=L.rname;b.rphone=L.rphone;}form.blocks.push(b);},
@@ -495,8 +495,9 @@ let pulling=false;
 async function pull(){
   if(!ORDER_HOOK.url||pulling)return;pulling=true;
   try{
-    const r=await fetch(ORDER_HOOK.url+'?action=list&token='+encodeURIComponent(ORDER_HOOK.token)+(S.cust?'&cust='+encodeURIComponent(S.cust):''));
-    const j=await r.json();if(!j.ok)return;
+    if(sessExpired())return;
+    const r=await fetch(ORDER_HOOK.url+'?action=list&'+(S.sess?'s='+encodeURIComponent(S.sess):'token='+encodeURIComponent(ORDER_HOOK.token)+(S.cust?'&cust='+encodeURIComponent(S.cust):'')));
+    const j=await r.json();if(!j.ok){if(j.error==='auth'&&S.sess)endSession(T('Your session has expired. Please log in again.','Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'));return;}
     if(j.profile&&S.cust){MSTS[S.cust]=j.profile.vat||'';VATR[S.cust]=j.profile.vatRate;}
     const m=new Map(DB.orders.map(o=>[o.id,o]));
     j.rows.forEach(row=>{let o;try{o=JSON.parse(row.raw);}catch(_){return;}
@@ -933,9 +934,7 @@ function quoteDoc(o){
   }
   return h;
 }
-DB.acc=[
- {id:'midori01',pass:'midori-4Hn7',role:'customer',cust:'midori'},
- {id:'akebono01',pass:'akebono-6Vc3',role:'customer',cust:'akebono'},];
+DB.acc=[];
 const REQUIRE_LOGIN=true; /* 試作中はfalseにするとID入力なしで入れる */
 const gen=()=>'Mv-'+Math.random().toString(36).slice(2,6)+'-'+Math.floor(1000+Math.random()*9000);
 function doLogin(kind){
@@ -951,14 +950,58 @@ A.prod=id=>{form.product=id;if(id==='esim'){if(!ES[form.country])form.country='T
 A.etype=id=>{form.etype=id;fixPlan();};
 A.lang=id=>{S.lang=id==='en'?'en':'vi';try{localStorage.setItem('mv_lang',S.lang);}catch(_){}};
 A.reissue=id=>{const a=DB.acc.find(x=>x.cust===id);a.pass=gen();S.modal={type:'pass',id:a.id,pass:a.pass};};
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='upw'||e.target.id==='uid'||e.target.id==='pick')){const b=document.querySelector('[data-a=loginC],[data-a=loginS]');if(b)b.click();}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='upw'||e.target.id==='uid'||e.target.id==='pick'||e.target.id==='oemail'||e.target.id==='ocode')){const b=document.querySelector('[data-a=loginC],[data-a=loginS],[data-a=otpSend],[data-a=otpVerify]');if(b)b.click();}});
 function authView(portal,formHtml,top){
   const art='<svg class="auth-art" viewBox="0 0 520 520" fill="none" aria-hidden="true"><g stroke="#fff" stroke-opacity=".08" stroke-width="2"><circle cx="260" cy="260" r="90"/><circle cx="260" cy="260" r="150"/><circle cx="260" cy="260" r="210"/><circle cx="260" cy="260" r="260"/></g><g stroke="#E02038" stroke-width="10" stroke-linecap="round"><path d="M110 150a190 190 0 0 1 80-60" opacity=".95"/><path d="M82 118a235 235 0 0 1 100-80" opacity=".6"/><path d="M52 84a280 280 0 0 1 120-98" opacity=".3"/></g></svg>';
   return '<div class="auth"><section class="auth-brand">'+art+'<div class="auth-center"><img class="auth-logo" src="'+LG_L+'" alt="ez - Everything\'s easier"><div class="auth-pw">Powered by <b>MAYA VIETNAM</b></div></div></section>'+
    '<section class="auth-form"><div class="auth-top">'+(top||'')+'</div><div class="auth-box">'+formHtml+'</div></section></div>';
 }
+
+/* ---- OTP(メールの6桁コード)ログイン。公開版(OTP_MODE=true)だけで使う ---- */
+const OTP_MODE=true;
+S.sess=null;S.exp=0;S.otp={step:1,email:'',busy:false,msg:''};
+function sessExpired(){if(S.sess&&S.exp&&Date.now()>S.exp){endSession(T('Your session has expired. Please log in again.','Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'));return true;}return false;}
+function endSession(msg){S.role=null;S.cust=null;S.modal=null;S.sess=null;S.exp=0;S.otp={step:1,email:'',busy:false,msg:msg||''};try{sessionStorage.removeItem('mv_sess');}catch(_){}render();}
+function startSession(j,keep){
+  const p=j.profile||{};
+  DB.customers=DB.customers.filter(c=>c.id!==p.id).concat({id:p.id,name:p.name||p.id,type:p.type==='individual'?'individual':'corporate',disc:+p.disc||0,email:j.email||''});
+  MSTS[p.id]=p.vat||'';VATR[p.id]=p.vatRate;
+  S.sess=j.s;S.exp=j.exp;S.role='customer';S.cust=p.id;S.tab='order';form.email=j.email||'';
+  if(!keep){try{sessionStorage.setItem('mv_sess',JSON.stringify(j));}catch(_){}}
+  pull();
+}
+async function otpCall(q){const r=await fetch(ORDER_HOOK.url+'?'+q);return r.json();}
+A.otpSend=async()=>{
+  const em=(document.getElementById('oemail').value||'').trim().toLowerCase();S.otp.email=em;
+  if(!/^\S+@\S+\.\S+$/.test(em)){S.otp.msg=T('Please enter a valid email address','Vui lòng nhập email hợp lệ');return;}
+  S.otp.busy=true;S.otp.msg='';S.otp.email=em;render();
+  try{await otpCall('action=otp&email='+encodeURIComponent(em));S.otp={step:2,email:em,busy:false,msg:''};}
+  catch(_){S.otp.busy=false;S.otp.msg=T('Could not connect. Please try again.','Không thể kết nối. Vui lòng thử lại.');}
+  render();
+};
+A.otpVerify=async()=>{
+  const code=(document.getElementById('ocode').value||'').trim();
+  if(!/^\d{6}$/.test(code)){S.otp.msg=T('Enter the 6-digit code','Nhập mã gồm 6 chữ số');return;}
+  S.otp.busy=true;S.otp.msg='';render();
+  try{const j=await otpCall('action=verify&email='+encodeURIComponent(S.otp.email)+'&code='+encodeURIComponent(code));
+    if(j.ok){S.otp.busy=false;startSession(j);render();return;}
+    S.otp.busy=false;S.otp.msg=j.error==='locked'?T('Too many attempts. Please request a new code later.','Nhập sai quá nhiều lần. Vui lòng yêu cầu mã mới sau.'):T('Incorrect or expired code.','Mã không đúng hoặc đã hết hạn.');
+  }catch(_){S.otp.busy=false;S.otp.msg=T('Could not connect. Please try again.','Không thể kết nối. Vui lòng thử lại.');}
+  render();
+};
+A.otpBack=()=>{S.otp={step:1,email:S.otp.email,busy:false,msg:''};};
+function otpCard(){
+  const o=S.otp,x=T;
+  const err=o.msg?'<div class="pill bad" style="white-space:normal">'+esc(o.msg)+'</div>':'';
+  const f=o.step===1
+   ?'<h1>'+x('Customer login','Đăng nhập khách hàng')+'</h1><div class="auth-stack"><div><label for="oemail">'+x('Email','Email')+'</label><input id="oemail" type="email" autocomplete="email" value="'+esc(o.email)+'" placeholder="name@company.com"></div>'+err+'<button class="pri" data-a="otpSend"'+(o.busy?' disabled':'')+'>'+(o.busy?x('Sending...','Đang gửi...'):x('Send login code','Gửi mã đăng nhập'))+'</button></div><div class="auth-note">'+x('Enter the email address registered with MAYA VIETNAM. We will send you a 6-digit code.','Nhập email đã đăng ký với MAYA VIETNAM. Chúng tôi sẽ gửi mã gồm 6 chữ số.')+'</div>'
+   :'<h1>'+x('Enter your code','Nhập mã')+'</h1><div class="auth-stack"><p class="muted small" style="margin:0">'+x('If this email is registered, a 6-digit code has been sent to ','Nếu email đã đăng ký, mã 6 chữ số đã được gửi tới ')+'<b>'+esc(o.email)+'</b>. '+x('It is valid for 10 minutes.','Mã có hiệu lực trong 10 phút.')+'</p><div><label for="ocode">'+x('6-digit code','Mã 6 chữ số')+'</label><input id="ocode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>'+err+'<button class="pri" data-a="otpVerify"'+(o.busy?' disabled':'')+'>'+(o.busy?x('Checking...','Đang kiểm tra...'):x('Log in','Đăng nhập'))+'</button><button class="sm" data-a="otpBack">'+x('Use a different email / resend','Dùng email khác / gửi lại')+'</button></div>';
+  return authView(true,f,langBar());
+}
+try{if(OTP_MODE){const j=JSON.parse(sessionStorage.getItem('mv_sess')||'null');if(j&&j.exp>Date.now()&&j.s){setTimeout(()=>{startSession(j,true);render();},0);}}}catch(_){}
 function loginCard(kind){
   const portal=kind==='portal';
+  if(OTP_MODE&&portal)return otpCard();
   const x=(ja,en,vi)=>portal?T(en,vi):ja;
   const title=portal?x('','Customer login','Đăng nhập khách hàng'):'スタッフログイン';
   const sub=portal?x('','Sign in to place orders and manage your account.','Đăng nhập để đặt hàng và quản lý tài khoản.'):'管理画面(社内専用)';
@@ -991,7 +1034,7 @@ function render(){
   if(S.role==='customer'&&S.tab==='order')est();
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-stop]')&&!e.target.closest('[data-a]'))e.stopPropagation();},true);
-window.addEventListener('hashchange',()=>{S.role=null;S.cust=null;S.modal=null;render();});
+window.addEventListener('hashchange',()=>{if(OTP_MODE)return;S.role=null;S.cust=null;S.modal=null;render();});
 render();
 })();
 </script>
