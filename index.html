@@ -336,14 +336,25 @@ const vatRate=cid=>{const v=VATR[cid];return (v===undefined||v===null||v===''||i
 /*SRV-END*/
 const vatLbl=cid=>{const r=vatRate(cid);return r===0?T('Exempt (0%)','Miễn thuế (0%)'):r+'%';};
 const wq=()=>(form.product==='wifi'&&isHolder(S.cust))?form.sel.length+(+form.extra||0):form.qty;
-function newBlock(){return {country:'JP',pack:'5GB',start:day(3),end:day(7),sel:[],users:{},extra:0,ins:'none',note:'',addr:'',rname:'',rphone:'',qty:1,legs:[]};}
+/* 国の検索入力: 日本語・英語・ベトナム語・コードのどれでも絞り込める(候補から選ぶと決まる) */
+const ctLabel=c=>{const x=CTM[c];return x?x.en+' / '+x.ja+' / '+x.vn+' ['+c+']':c;};
+const ctFind=(v,L)=>{v=String(v||'').trim().toLowerCase();if(!v)return null;return L.find(c=>ctLabel(c).toLowerCase()===v||c.toLowerCase()===v)||null;};
+const ctIn=(attrs,cur,e)=>'<input '+attrs+' data-ctl="'+(e?'e':'w')+'" list="ctdl-'+(e?'e':'w')+'" value="'+esc(ctLabel(cur))+'" placeholder="'+esc(T('Type to search a country','Gõ để tìm quốc gia'))+'" autocomplete="off" aria-label="'+esc(T('Destination','Quốc gia sử dụng'))+'">';
+const ctDl=()=>'<datalist id="ctdl-w">'+CT.map(r=>'<option value="'+esc(ctLabel(r[0]))+'">').join('')+'</datalist><datalist id="ctdl-e">'+ESIM_COUNTRIES.map(c=>'<option value="'+esc(ctLabel(c))+'">').join('')+'</datalist>';
+/* 注文日(代理入力だけ過去日OK)と、利用予定の端末(在庫から) */
+const ordDate=()=>{const c=S.px&&!S.pxEdit&&S.px.created;return /^\d{4}-\d\d-\d\d$/.test(c||'')&&c<=TODAY?c:TODAY;};
+const minStart=()=>S.px&&!S.pxEdit?ordDate():TODAY;
+const stockDevs=()=>DB.devices.filter(d=>d.rs!==undefined?(d.rs==='stock'&&!d.holder&&!/customer/i.test(d.loc||'')):d.state==='stock');
+const pdTaken=()=>{const m={};DB.orders.forEach(o=>{if(o.id===S.pxEdit||!o.pd||!['pending','approved','delivery','using','onsite'].includes(o.status))return;o.pd.forEach(id=>{m[id]=o.id;});});return m;};
+function newBlock(){return {pd:[],country:'JP',pack:'5GB',start:day(3),end:day(7),sel:[],users:{},extra:0,ins:'none',note:'',addr:'',rname:'',rphone:'',qty:1,legs:[]};}
 const bq=b=>isHolder(S.cust)?b.sel.length+(+b.extra||0):(+b.qty||0);
 const needDel=b=>!isHolder(S.cust)||(+b.extra||0)>0;
 const bLegs=b=>b.legs.length?[{country:b.country,pack:b.pack,start:b.start,end:b.end}].concat(b.legs.map(l=>({country:l.country,pack:l.pack,start:l.start,end:l.end}))):null;
 const bObj=b=>{const o={cust:S.cust,country:b.country,pack:b.pack,qty:bq(b),start:b.start,end:b.end,product:'wifi',ins:b.ins},L=bLegs(b);if(L&&!legsErr(L)){const sp=legsSpan(L);o.legs=L;o.start=sp.start;o.end=sp.end;}return o;};
 function bErr(b){
   if(!(bq(b)>=1))return isHolder(S.cust)?T('Select at least one of your devices or add devices to borrow','Hãy chọn ít nhất một thiết bị của bạn hoặc thêm thiết bị cần mượn'):T('Quantity must be 1 or more','Số lượng phải từ 1 trở lên');
-  if(!b.start||(b.start<TODAY&&!S.pxEdit))return T('Start date must be today or later','Ngày bắt đầu phải từ hôm nay trở đi');
+  if(!b.start||(b.start<minStart()&&!S.pxEdit))return S.px?'開始日は、注文日('+minStart()+')以降にしてください':T('Start date must be today or later','Ngày bắt đầu phải từ hôm nay trở đi');
+  if(S.px&&b.pd&&b.pd.length>(isHolder(S.cust)?(+b.extra||0):(+b.qty||0)))return '利用予定の端末の数が、台数を超えています';
   if(!b.end||b.end<b.start)return T('End date must be on or after the start date','Ngày kết thúc phải sau hoặc bằng ngày bắt đầu');
   if(b.legs.length){const le=legsErr(bLegs(b));if(le)return le;}
   if(needDel(b)&&!(S.pxEdit&&ord(S.pxEdit)&&ord(S.pxEdit).noDel)){
@@ -438,7 +449,7 @@ function hookBody(o,type){
   return {type,token:stTok()||undefined,s:S.sess||undefined,custId:o.cust,raw:JSON.stringify(o),devIds:(o.devs||[]).join(','),staffSubject:M&&M.staff.subject,staffBody:M&&M.staff.body,custSubject:M&&M.cus.subject,custBody:M&&M.cus.body,orderId:o.id,status:o.status,statusLabel:STL[o.status][0]+' / '+STL[o.status][1],created:o.created,customer:c.name,taxId:MSTS[c.id]||'',
    customerEmail:o.email||c.email,product:E?'eSIM':'Wi-Fi',plan:E?findPlan(o.plan).en:packsTxt(o,1)+(o.ins&&o.ins!=='none'?' + '+insTxt(o,1):''),country:legsOf(o).length>1?legsOf(o).map(l=>cen(l.country)+' '+l.pack+' '+l.start+'~'+l.end).join(' / '):cen(o.country),qty:o.qty,start:o.start,end:o.end,days:k.days,
    discountPct:E?0:k.dp,subtotal:Math.round(k.sub),discountAmt:Math.round(k.dsc||0),vat:Math.round(k.vat),total:Math.round(k.total),
-   delivery:E?'-':(o.noDel?'Not required / Không cần':'Required / Cần giao'),address:delTo(o),note:o.note||'',quote:o.quote,devices:imeiList(o.devs&&o.devs.length?o.devs:(o.pick||[]),o.users),activated:o.product==='esim'?'-':(o.activated?'Done':'Pending')};
+   delivery:E?'-':(o.noDel?'Not required / Không cần':'Required / Cần giao'),address:delTo(o),note:o.note||'',quote:o.quote,devices:imeiList(o.devs&&o.devs.length?o.devs:(o.pick||[]).concat(o.pd||[]),o.users),activated:o.product==='esim'?'-':(o.activated?'Done':'Pending')};
 }
 function sync(type,o){
   if(!ORDER_HOOK.url||sessExpired())return;
@@ -473,30 +484,33 @@ const A={
     const E=form.product==='esim',err=[];
     if(E){
       if(!(form.qty>=1))err.push(T('Quantity must be 1 or more','Số lượng phải từ 1 trở lên'));
-      if(!form.start||(form.start<TODAY&&!S.pxEdit))err.push(T('Start date must be today or later','Ngày bắt đầu phải từ hôm nay trở đi'));
+      if(!form.start||(form.start<minStart()&&!S.pxEdit))err.push(S.px?'開始日は、注文日('+minStart()+')以降にしてください':T('Start date must be today or later','Ngày bắt đầu phải từ hôm nay trở đi'));
     }else{
       form.blocks.forEach((b,i)=>{const m=bErr(b);if(m)err.push((form.blocks.length>1?T('Order ','Đơn ')+(i+1)+': ':'')+m);});
     }
     if(S.px?(form.email&&!/^\S+@\S+\.\S+$/.test(form.email)):!/^\S+@\S+\.\S+$/.test(form.email))err.push(T('Please enter a valid email address','Vui lòng nhập email hợp lệ'));
     if(S.px&&S.px.ovr){const ot=Number(S.px.ovrTotal);if(!(S.px.ovrTotal!==''&&isFinite(ot)&&ot>=0&&Math.floor(ot)===ot))err.push('特別価格は、0以上の整数(VND・税込)で入力してください');if(String(S.px.ovrWhy||'').trim().length<3)err.push('特別価格にする理由を入力してください(3文字以上)');}
+    if(S.px&&!S.pxEdit&&S.px.created&&!(/^\d{4}-\d\d-\d\d$/.test(S.px.created)&&S.px.created<=TODAY))err.unshift('注文日は、今日以前の日付にしてください');
+    if(!E&&S.px){const seen={};form.blocks.forEach(b=>(b.pd||[]).forEach(id=>{if(seen[id])err.push('利用予定の端末 '+id+' が、複数の注文に入っています');seen[id]=1;}));}
     S.badOn=err.length>0;
     if(err.length){toast(err[0]);render();return;}
     if(S.pxEdit){A.ordsave();return;}
     if(go!=='go'){S.modal={type:'confirmOrder'};return;}
     S.modal=null;
-    const newId=()=>{let id;do{seq++;id=ORDER_HOOK.url?'MV'+TODAY.slice(2).replace(/-/g,'')+'-'+String(Math.floor(Math.random()*9000)+1000):'MYVN-'+String(seq).padStart(4,'0');}while(ord(id));return id;};
+    const newId=()=>{let id;do{seq++;id=ORDER_HOOK.url?'MV'+ordDate().slice(2).replace(/-/g,'')+'-'+String(Math.floor(Math.random()*9000)+1000):'MYVN-'+String(seq).padStart(4,'0');}while(ord(id));return id;};
     const list=E?[null]:form.blocks.slice(),HLD=!E&&isHolder(S.cust);
     list.forEach(b=>{
       const id=newId();
       let o;
       if(E){
-        o={id,cust:S.cust,country:form.country,qty:form.qty,start:form.start,status:'pending',devs:[],created:TODAY,createdAt:nowStamp(),quote:qno(),note:form.note.trim(),product:'esim',plan:form.plan,end:add(form.start,findPlan(form.plan).days-1),email:form.email.trim(),addr:''};
+        o={id,cust:S.cust,country:form.country,qty:form.qty,start:form.start,status:'pending',devs:[],created:ordDate(),createdAt:ordDate()+nowStamp().slice(10),quote:qno(),note:form.note.trim(),product:'esim',plan:form.plan,end:add(form.start,findPlan(form.plan).days-1),email:form.email.trim(),addr:''};
       }else{
         const Q=bq(b),dl=needDel(b);
-        o={id,cust:S.cust,country:b.country,pack:b.pack,qty:Q,start:b.start,status:'pending',devs:[],created:TODAY,createdAt:nowStamp(),quote:qno(),note:b.note.trim(),product:'wifi',email:form.email.trim(),end:b.end,addr:b.addr.trim()||'(自社保有端末を使用)',rname:dl?b.rname.trim():'',rphone:dl?b.rphone.trim():'',noDel:HLD&&!dl,pick:HLD?b.sel.slice():[],ins:b.ins,users:HLD?Object.fromEntries(b.sel.filter(x=>uname(b.users,x)).map(x=>[x,uname(b.users,x)])):{},extra:HLD?(+b.extra||0):Q,activated:false};
+        o={id,cust:S.cust,country:b.country,pack:b.pack,qty:Q,start:b.start,status:'pending',devs:[],created:ordDate(),createdAt:ordDate()+nowStamp().slice(10),quote:qno(),note:b.note.trim(),product:'wifi',email:form.email.trim(),end:b.end,addr:b.addr.trim()||'(自社保有端末を使用)',rname:dl?b.rname.trim():'',rphone:dl?b.rphone.trim():'',noDel:HLD&&!dl,pick:HLD?b.sel.slice():[],ins:b.ins,users:HLD?Object.fromEntries(b.sel.filter(x=>uname(b.users,x)).map(x=>[x,uname(b.users,x)])):{},extra:HLD?(+b.extra||0):Q,activated:false};
         const L=bLegs(b);if(L){const sp=legsSpan(L);o.legs=L;o.start=sp.start;o.end=sp.end;}
       }
       if(S.px&&S.px.quote){o.asQuote=true;o.status='quoted';}
+      if(S.px&&!E&&b&&b.pd&&b.pd.length)o.pd=b.pd.slice();
       if(S.px){o.src=S.px.src||'other';if(S.px.ovr)o.ovr={total:Math.round(Number(S.px.ovrTotal)),reason:String(S.px.ovrWhy||'').trim().slice(0,200)};}
       DB.orders.push(o);sync('order',o);
       const c=cust(S.cust),M=newOrderMails(o);if(!o.asQuote){mail('社内(STAFF_MAILS)',M.staff.subject,M.staff.body);mail(o.email||c.email,M.cus.subject,M.cus.body);}
@@ -542,6 +556,7 @@ function cleanOrder(o){
     if(o.src!=null)r.src=['zalo','phone','email','other'].indexOf(o.src)>=0?o.src:'other';
     if(o.ovr!=null){const ot=Number(o.ovr.total),ow=txt(o.ovr.reason,200).trim();if(!(isFinite(ot)&&ot>=0&&ot<=1e10&&Math.floor(ot)===ot)||ow.length<3)return null;r.ovr={total:ot,reason:ow};}
     if(o.pick!=null){if(!Array.isArray(o.pick)||o.pick.length>50||o.pick.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pick=o.pick.slice();}
+    if(o.pd!=null){if(!Array.isArray(o.pd)||o.pd.length>50||o.pd.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pd=o.pd.slice();}
     if(o.users!=null){if(typeof o.users!=='object'||Array.isArray(o.users))return null;r.users={};for(const k in o.users){if(!RE_DEV.test(k))return null;r.users[k]=txt(o.users[k],60);}}
     if(o.legs!=null){if(!Array.isArray(o.legs)||o.legs.length>10)return null;r.legs=[];for(const l of o.legs){if(!l||!code(l.country)||!code(l.pack)||!date(l.start)||!date(l.end))return null;r.legs.push({country:l.country,pack:l.pack,start:l.start,end:l.end});}}
     return r;
@@ -578,8 +593,10 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.stm!==undefined&&S.st&&/^adj[LA]:/.test(el.dataset.stm))setTimeout(render,0);});
 document.addEventListener('input',()=>setTimeout(markBad,0));
+document.addEventListener('focusin',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.ctl!==undefined&&el.select)el.select();});
 document.addEventListener('input',e=>{
-  const el=e.target;
+  let el=e.target;
+  if(el.dataset&&el.dataset.ctl!==undefined){const c=ctFind(el.value,el.dataset.ctl==='e'?ESIM_COUNTRIES:CT.map(r=>r[0]));if(!c)return;el={dataset:Object.assign({},el.dataset),value:c,type:'text'};}
   if(el.dataset.stm!==undefined&&S.st){const k=el.dataset.stm;if(k==='who'){S.st.who=el.value.slice(0,60);try{localStorage.setItem('mv_who',S.st.who);}catch(_){}return;}if(k==='cust'||k==='month'){S.st[k]=el.value;render();}else{const m=k.match(/^adj([LA]):(\d+)$/);if(m&&S.st.adj[+m[2]])S.st.adj[+m[2]][m[1]==='L'?'l':'a']=el.value;}return;}
   if(el.dataset.q!==undefined){S.q=el.value;render();const n=document.getElementById('q');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
   if(el.dataset.pxpre!==undefined){S.pxPre=S.pxPre||{cust:'',src:'zalo'};S.pxPre[el.dataset.pxpre]=el.value;return;}
@@ -595,6 +612,7 @@ document.addEventListener('input',e=>{
   if(el.dataset.bl!==undefined){const l=(form.blocks[+el.dataset.b]||{legs:[]}).legs[+el.dataset.bl],f=el.dataset.bf;if(!l)return;l[f]=el.value;if(f==='country'){if(!availPacks(l.country).includes(l.pack))l.pack=defPack(l.country);render();return;}est();return;}
   if(el.dataset.bf!==undefined){const b=form.blocks[+el.dataset.b];if(!b)return;const f=el.dataset.bf;
     if(f==='sel'){const id=el.dataset.bid;b.sel=el.checked?b.sel.concat(id):b.sel.filter(x=>x!==id);est();render();return;}
+    if(f==='pd'){const id=el.dataset.bid;b.pd=el.checked?b.pd.concat(id):b.pd.filter(x=>x!==id);const n=document.getElementById('b'+el.dataset.b+'-pdn');if(n)n.textContent=b.pd.length;return;}
     if(f==='user'){b.users[el.dataset.bid]=el.value;return;}
     b[f]=el.type==='number'?(+el.value||0):el.value;
     if(f==='country'){const a=availPacks(b.country);if(!a.includes(b.pack))b.pack=defPack(b.country);render();return;}
@@ -610,6 +628,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target;
+  if(el.dataset&&el.dataset.ctl!==undefined){if(!ctFind(el.value,el.dataset.ctl==='e'?ESIM_COUNTRIES:CT.map(r=>r[0])))render();return;}
   if(el.id==='de-where'){const c=el.value==='customer',L=document.getElementById('de-loc'),O=document.getElementById('de-owner');if(L)L.disabled=c;if(O)O.disabled=!c;return;}
   if(el.dataset.st){S.filter=el.value;render();return;}
   if(el.dataset.disc){const c=cust(el.dataset.disc);c.disc=+el.value;toast(c.name+' の割引率を '+c.disc+'% に変更(試作では監査ログ未実装)');render();}
@@ -711,11 +730,17 @@ function blegsUI(b,i){
   const lab=(t,j,f,h)=>'<div><label for="b'+i+'-l'+j+'-'+f+'">'+t+'</label>'+h+'</div>';
   const at=(j,f)=>'id="b'+i+'-l'+j+'-'+f+'" data-b="'+i+'" data-bl="'+j+'" data-bf="'+f+'"';
   const rows=b.legs.map((l,j)=>'<div class="card stack" style="padding:12px;background:var(--card,#fff)"><b>'+T('Country '+(j+2),'Quốc gia '+(j+2))+'</b><div class="row">'+
-    lab(T('Destination','Quốc gia sử dụng'),j,'country','<select '+at(j,'country')+'>'+CT.map(r=>r[0]).map(c=>'<option value="'+c+'"'+(l.country===c?' selected':'')+'>'+esc(cname(c))+'</option>').join('')+'</select>')+
+    lab(T('Destination','Quốc gia sử dụng'),j,'country',ctIn(at(j,'country'),l.country,false))+
     lab(T('Package','Gói cước'),j,'pack','<select '+at(j,'pack')+'>'+availPacks(l.country).map(k=>'<option value="'+k+'"'+(l.pack===k?' selected':'')+'>'+packLblT(k)+'  '+vnd(packPrice(l.country,k))+'</option>').join('')+'</select>')+'</div><div class="row">'+
     lab(T('Start date','Ngày bắt đầu'),j,'start','<input type="date" '+at(j,'start')+' value="'+l.start+'">')+
     lab(T('End date','Ngày kết thúc'),j,'end','<input type="date" '+at(j,'end')+' value="'+l.end+'">')+'</div>'+btn('delBLeg',i+':'+j,T('Remove this country','Xóa quốc gia này'),'bad')+'</div>').join('');
   return rows+'<div>'+btn('addBLeg',i,T('+ Add another country to this order','+ Thêm quốc gia vào đơn này'))+(b.legs.length?'<p class="muted small" style="margin:6px 0 0">'+T('Days when two countries overlap are charged at the higher daily rate.','Ngày trùng nhau giữa hai quốc gia được tính theo mức giá cao hơn.')+'</p>':'')+'</div>';
+}
+function pdUI(b,i){
+  if(!S.px)return '';
+  const L=stockDevs(),tk=pdTaken(),lim=isHolder(S.cust)?(+b.extra||0):(+b.qty||0);
+  return '<div><label>利用予定のWi-Fi端末(任意・いま当社にある在庫から選択)</label>'+(L.length?'<div class="stack" style="gap:4px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">'+L.map(d=>{const t=tk[d.id];return '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" data-b="'+i+'" data-bf="pd" data-bid="'+d.id+'"'+(b.pd.includes(d.id)?' checked':'')+(t?' disabled':'')+'> <span class="mono">'+d.id+'</span> <span class="muted small">IMEI '+esc(d.imei)+(t?' · 予定済み: '+esc(t):'')+'</span></label>';}).join('')+'</div>':'<span class="muted small">在庫の端末がありません</span>')+
+    '<p class="muted small" style="margin:4px 0 0"><span>選択数</span> <span id="b'+i+'-pdn">'+b.pd.length+'</span> / <span>注文の台数</span> '+lim+'<br><span>これは「予定」の記録です。端末の割当(貸出中への変更)は承認時に行います。</span></p></div>';
 }
 function blocksUI(){
   const hold=DB.devices.filter(d=>d.holder===S.cust),HLD=hold.length>0,idleL=heldIdle(S.cust),n=form.blocks.length;
@@ -734,9 +759,9 @@ function blocksUI(){
       '<div class="row">'+lab(T('Recipient name','Tên người nhận'),i,'rname',inp(i,'rname','text',b.rname,'maxlength="80" placeholder="'+T('Name of the person who receives the devices','Người nhận thiết bị')+'"'))+lab(T('Recipient phone number','Số điện thoại người nhận'),i,'rphone',inp(i,'rphone','tel',b.rphone,'inputmode="tel" maxlength="30" placeholder="'+T('e.g. 090 123 4567','VD: 090 123 4567')+'"'))+'</div>':
       '<p class="muted small" style="margin:0">'+T('No delivery needed: you are using your own devices.','Không cần giao hàng: bạn dùng thiết bị của mình.')+'</p>';
     return '<div class="card stack" style="padding:14px;background:var(--bg,#f7f9fc)" data-block="'+i+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>'+T('Order ','Đơn ')+(i+1)+'</b>'+(n>1?btn('delBlock',i,T('Remove this order','Xóa đơn này'),'bad'):'')+'</div>'+
-      stp('1',T('Devices','Thiết bị'))+dev+
+      stp('1',T('Devices','Thiết bị'))+dev+pdUI(b,i)+
       stp('2',T('Destination and period','Quốc gia và thời gian sử dụng'))+
-      '<div class="row">'+lab(T('Destination','Quốc gia sử dụng'),i,'country','<select id="b'+i+'-country" data-b="'+i+'" data-bf="country">'+CT.map(r=>r[0]).map(c=>'<option value="'+c+'"'+(b.country===c?' selected':'')+'>'+esc(cname(c))+'</option>').join('')+'</select>')+lab(T('Package','Gói cước'),i,'pack','<select id="b'+i+'-pack" data-b="'+i+'" data-bf="pack">'+availPacks(b.country).map(k=>'<option value="'+k+'"'+(b.pack===k?' selected':'')+'>'+packLblT(k)+'  '+vnd(packPrice(b.country,k))+'</option>').join('')+'</select>')+'</div>'+
+      '<div class="row">'+lab(T('Destination','Quốc gia sử dụng'),i,'country',ctIn('id="b'+i+'-country" data-b="'+i+'" data-bf="country"',b.country,false))+lab(T('Package','Gói cước'),i,'pack','<select id="b'+i+'-pack" data-b="'+i+'" data-bf="pack">'+availPacks(b.country).map(k=>'<option value="'+k+'"'+(b.pack===k?' selected':'')+'>'+packLblT(k)+'  '+vnd(packPrice(b.country,k))+'</option>').join('')+'</select>')+'</div>'+
       '<div class="row">'+lab(T('Start date','Ngày bắt đầu'),i,'start',inp(i,'start','date',b.start))+lab(T('End date','Ngày kết thúc'),i,'end',inp(i,'end','date',b.end))+'</div>'+blegsUI(b,i)+
       stp('3',T('Insurance (optional)','Bảo hiểm (tùy chọn)'))+'<div><select id="b'+i+'-ins" data-b="'+i+'" data-bf="ins" aria-label="'+T('Insurance','Bảo hiểm')+'"><option value="none"'+(b.ins==='none'?' selected':'')+'>'+T('No insurance','Không mua bảo hiểm')+'</option><option value="day"'+(b.ins==='day'?' selected':'')+'>'+T('Per day: 30,000 VND / device / day','Theo ngày: 30.000 VNĐ / thiết bị / ngày')+'</option><option value="month"'+(b.ins==='month'?' selected':'')+'>'+T('Per month: 150,000 VND / device / month','Theo tháng: 150.000 VNĐ / thiết bị / tháng')+'</option></select></div>'+
       stp('4',T('Delivery and notes','Giao hàng và ghi chú'))+delivery+
@@ -748,7 +773,7 @@ function orderForm(){
   if(!form.email)form.email=(cust(S.cust)||{}).email||'';
   const E=form.product==='esim';
   const sw=S.pxEdit?'':'<div class="acts">'+[['wifi',T('Wi-Fi rental','Thuê Wi-Fi')],['esim','eSIM']].map(x=>'<button class="'+(form.product===x[0]?'on':'')+'" data-a="prod" data-id="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
-  const country='<div><label for="f-country">'+T('Destination','Quốc gia sử dụng')+'</label><select id="f-country" data-f="country">'+(E?ESIM_COUNTRIES:CT.map(r=>r[0])).map(c=>'<option value="'+c+'"'+(form.country===c?' selected':'')+'>'+esc(cname(c))+'</option>').join('')+'</select></div>';
+  const country='<div><label for="f-country">'+T('Destination','Quốc gia sử dụng')+'</label>'+ctIn('id="f-country" data-f="country"',form.country,E)+'</div>';
   const qty='<div><label for="f-qty">'+(E?T('Quantity','Số lượng'):T('Number of devices','Số thiết bị'))+'</label><input id="f-qty" type="number" min="1" max="50" data-f="qty" value="'+form.qty+'"></div>';
   const emailW='<div><label for="f-email">'+T('Email for order confirmation','Email nhận xác nhận đơn hàng')+'</label><input id="f-email" type="email" data-f="email" value="'+esc(form.email)+'"></div>';
   const note='<div><label for="f-note">'+T('Notes','Ghi chú')+'</label><textarea id="f-note" rows="2" data-f="note" placeholder="Budget Code: ">'+esc(form.note)+'</textarea></div>';
@@ -760,7 +785,7 @@ function orderForm(){
    '<div class="row">'+qty+'<div><label for="f-start">'+T('Activation start date','Ngày bắt đầu sử dụng')+'</label><input id="f-start" type="date" data-f="start" value="'+form.start+'"></div></div>'+
    '<div><label for="f-email">'+T('Email to receive the QR code','Email nhận mã QR')+'</label><input id="f-email" type="email" data-f="email" value="'+esc(form.email)+'" placeholder="'+T('e.g. ops@example.com','VD: ops@example.com')+'"></div>'+note:
    blocksUI()+emailW);
-  return '<div class="stack">'+sw+'<div class="grid g2"><div class="card stack"><div class="esimlogo"><img src="'+(E?LG_E:LG_W)+'" alt="'+(E?'ez esim':'ez-fi')+'"></div><h2>'+(E?T('Order eSIM','Đặt eSIM'):T('Order Wi-Fi rental','Đặt thuê Wi-Fi'))+'</h2>'+fields+'</div>'+
+  return '<div class="stack">'+ctDl()+sw+'<div class="grid g2"><div class="card stack"><div class="esimlogo"><img src="'+(E?LG_E:LG_W)+'" alt="'+(E?'ez esim':'ez-fi')+'"></div><h2>'+(E?T('Order eSIM','Đặt eSIM'):T('Order Wi-Fi rental','Đặt thuê Wi-Fi'))+'</h2>'+fields+'</div>'+
   '<div class="card stack estcard"><h2>'+(E?T('Estimate','Giá tạm tính'):T('Estimate (your discount applied)','Giá tạm tính (đã áp dụng chiết khấu của bạn)'))+'</h2><div class="est" id="est"></div><button class="pri" data-a="submit"'+(S.busy?' disabled':'')+'>'+(S.pxEdit?'変更を保存':T('Send order request','Gửi yêu cầu đặt hàng'))+'</button>'+
   (S.pxEdit?'':'<p class="muted small" style="margin:0">'+T('MAYA VIETNAM will review and confirm your request after you send it. ','MAYA VIETNAM sẽ xem xét và xác nhận sau khi bạn gửi yêu cầu. ')+(E?T('After confirmation, we email you the QR code. ','Sau khi xác nhận, chúng tôi gửi mã QR qua email. '):T('We will check stock and deliver. ','Chúng tôi sẽ kiểm tra tồn kho và giao hàng. '))+T('Payment is not made on this screen.','Thanh toán không thực hiện trên màn hình này.')+'</p>')+'</div></div></div>';
 }
