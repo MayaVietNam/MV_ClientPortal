@@ -253,18 +253,22 @@ Object.keys(ES).forEach(c=>ES[c].forEach(r=>{const d=r[3],t=r[0],g=r[2];const id
    en:t==='d'?'Daily '+g+'/day'+(d>1?' x '+d+' days':''):'Quota '+g+' total / '+d+' days',
    vn:t==='d'?'Gói ngày '+g+'/ngày'+(d>1?' x '+d+' ngày':''):'Gói tổng '+g+' / '+d+' ngày'};}));
 const findPlan=id=>PMAP[id]||PMAP['TH|d|2GB/day'];
-const plansFor=(c,t)=>(ES[c]||[]).filter(r=>r[0]===t).map(r=>PMAP[c+'|'+r[0]+'|'+r[1]]);
+const plansFor=(c,t)=>(ES[c]||[]).filter(r=>r[0]===t).map(r=>PMAP[c+'|'+r[0]+'|'+r[1]]).filter(p=>epb(p)>0);   /* 特別価格表のある顧客には、その表にあるプランだけ出す */
 function fixPlan(){let l=plansFor(form.country,form.etype);if(!l.length){form.etype=form.etype==='d'?'q':'d';l=plansFor(form.country,form.etype);}if(l.length&&!l.find(p=>p.id===form.plan))form.plan=l[0].id;}
 const cj=c=>{const x=CTM[c];return x?(x.ja||x.en):c;};
 const cen=c=>CTM[c]?CTM[c].en:c;
 const cvn=c=>CTM[c]?[CTM[c].vn,CTM[c].en]:[c,c];
 const MONTHLY={'JP':[['M10','10GB',600000],['M20','20GB',1000000],['M40','40GB',2000000]],'VN':[['MU','Unlimited',600000]]};
+/*ESPL-BEGIN*/const ESPL={};/*ESPL-END*/
 /*PLT-BEGIN*/const PLT={};/*PLT-END*/
 const isM=k=>/^M/.test(k||'');
 /* 顧客ごとの特別価格表(TOYOTA/YAMAHA)。PLC=いま計算・表示している顧客の価格表。ここに無い国・容量は、その顧客には出さない(標準価格にはならない) */
 let PLC='';
 const plOf=cid=>{const c=(typeof DB!=='undefined'&&DB.customers||[]).find(x=>x.id===cid);return c&&c.pl&&PLT[c.pl]?c.pl:'';};
 const PLX=()=>PLC&&PLT[PLC]||null;
+/* eSIMの特別価格(税込VND)。表にあるプランは「日額=1日単価×日数」「総量=容量と日数が一致する1枚価格」を税抜→×1.1。表に無いプランは0(=注文不可)。特別価格表が無い顧客は標準価格 */
+const epb=pl=>{const t=PLX(),e=t&&t.e;if(!e)return pl.pb;const cc=String(pl.id).split('|')[0];let ex=0;if(pl.t==='d'){const u=(e.d&&e.d[cc]||{})[pl.gb];ex=u?u*pl.days:0;}else{ex=(e.q&&e.q[cc]||{})[pl.gb+'/'+pl.days]||0;}return ex?Math.round(ex*1.1):0;};
+const ESC=()=>(PLX()&&PLX().e)?ESIM_COUNTRIES.filter(c=>ES[c].some(r=>epb(PMAP[c+'|'+r[0]+'|'+r[1]])>0)):ESIM_COUNTRIES;
 const cpr=c=>{const L=PLX();return L?(L.p[c]||[]):(CTM[c]?CTM[c].p:[]);};
 const mon=c=>{const L=PLX();return L?(L.m[c]||[]):(MONTHLY[c]||[]);};
 const CTL=()=>{const L=PLX();return CT.map(r=>r[0]).filter(c=>!L||L.p[c]||L.m[c]);};
@@ -348,7 +352,7 @@ const wq=()=>(form.product==='wifi'&&isHolder(S.cust))?form.sel.length+(+form.ex
 const ctLabel=c=>{const x=CTM[c];return x?x.en+' / '+x.ja+' / '+x.vn+' ['+c+']':c;};
 const ctFind=(v,L)=>{v=String(v||'').trim().toLowerCase();if(!v)return null;return L.find(c=>ctLabel(c).toLowerCase()===v||c.toLowerCase()===v)||null;};
 const ctIn=(attrs,cur,e)=>'<input '+attrs+' data-ctl="'+(e?'e':'w')+'" list="ctdl-'+(e?'e':'w')+'" value="'+esc(ctLabel(cur))+'" placeholder="'+esc(T('Type to search a country','Gõ để tìm quốc gia'))+'" autocomplete="off" aria-label="'+esc(T('Destination','Quốc gia sử dụng'))+'">';
-const ctDl=()=>'<datalist id="ctdl-w">'+CTL().map(c=>'<option value="'+esc(ctLabel(c))+'">').join('')+'</datalist><datalist id="ctdl-e">'+ESIM_COUNTRIES.map(c=>'<option value="'+esc(ctLabel(c))+'">').join('')+'</datalist>';
+const ctDl=()=>'<datalist id="ctdl-w">'+CTL().map(c=>'<option value="'+esc(ctLabel(c))+'">').join('')+'</datalist><datalist id="ctdl-e">'+ESC().map(c=>'<option value="'+esc(ctLabel(c))+'">').join('')+'</datalist>';
 /* 注文日(代理入力だけ過去日OK)と、利用予定の端末(在庫から) */
 const ordDate=()=>{const c=S.px&&!S.pxEdit&&S.px.created;return /^\d{4}-\d\d-\d\d$/.test(c||'')&&c<=TODAY?c:TODAY;};
 const minStart=()=>S.px&&!S.pxEdit?ordDate():TODAY;
@@ -402,9 +406,9 @@ function actSegs(o,LG){
   rs.forEach(r=>{let d=r[0],n=0,cur=null;while(d<=r[1]&&n++<400){const i=pick(d);if(cur&&cur.i===i){cur.end=d;cur.days++;}else{cur={i,start:d,end:d,days:1};out.push(cur);}d=add(d,1);}});
   return out.map(g=>({country:LG[g.i].country,pack:LG[g.i].pack,rate:LG[g.i].rate,start:g.start,end:g.end,days:g.days}));
 }
-function calc(o,disc){const _p=PLC;PLC=o.product==='esim'?'':plOf(o.cust);try{return calc0(o,disc);}finally{PLC=_p;}}
+function calc(o,disc){const _p=PLC;PLC=plOf(o.cust);try{return calc0(o,disc);}finally{PLC=_p;}}
 function calc0(o,disc){
-  if(o.product==='esim'){const pl=findPlan(o.plan);const rate=pl.pb;const sub=rate*o.qty;const dp=0;const dsc=sub*dp/100,t0=sub-dsc,net=t0/1.1,vr=vatRate(o.cust),vat=vr===10?t0-net:net*vr/100,total=vr===10?t0:net+vat;return OV(o,{days:pl.days,rate,list:pl.list,listSub:pl.list*o.qty,sub,dp,dsc,net,vat,total,plan:pl,vr});}
+  if(o.product==='esim'){const pl=findPlan(o.plan);const rate=epb(pl)||pl.pb;const sub=rate*o.qty;const dp=0;const dsc=sub*dp/100,t0=sub-dsc,net=t0/1.1,vr=vatRate(o.cust),vat=vr===10?t0-net:net*vr/100,total=vr===10?t0:net+vat;return OV(o,{days:pl.days,rate,list:pl.list,listSub:pl.list*o.qty,sub,dp,dsc,net,vat,total,plan:pl,vr});}
   const LG=(o.legs&&o.legs.length>1)?legCalc(o):null;
   const days=LG?Math.max(1,LG.reduce((a,l)=>a+l.days,0)):Math.max(1,diff(o.start,o.end)+1);
   const pk=o.pack||defPack(o.country);
@@ -615,7 +619,7 @@ document.addEventListener('input',()=>setTimeout(markBad,0));
 document.addEventListener('focusin',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.ctl!==undefined&&el.select)el.select();});
 document.addEventListener('input',e=>{
   let el=e.target;
-  if(el.dataset&&el.dataset.ctl!==undefined){const c=ctFind(el.value,el.dataset.ctl==='e'?ESIM_COUNTRIES:CTL());if(!c)return;el={dataset:Object.assign({},el.dataset),value:c,type:'text'};}
+  if(el.dataset&&el.dataset.ctl!==undefined){const c=ctFind(el.value,el.dataset.ctl==='e'?ESC():CTL());if(!c)return;el={dataset:Object.assign({},el.dataset),value:c,type:'text'};}
   if(el.dataset.stm!==undefined&&S.st){const k=el.dataset.stm;if(k==='who'){S.st.who=el.value.slice(0,60);try{localStorage.setItem('mv_who',S.st.who);}catch(_){}return;}if(k==='cust'||k==='month'){S.st[k]=el.value;render();}else{const m=k.match(/^adj([LA]):(\d+)$/);if(m&&S.st.adj[+m[2]])S.st.adj[+m[2]][m[1]==='L'?'l':'a']=el.value;}return;}
   if(el.dataset.sa!==undefined){const a=el.dataset.sa.split('|'),o=ord(a[0]);if(o){saGet(o)[+a[1]][+a[2]]=el.value;saLive(o);}return;}
   if(el.dataset.pl!==undefined){PL[el.dataset.pl]=el.value;render();if(el.dataset.pl==='q'){const n=document.getElementById('plq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}return;}
@@ -649,7 +653,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target;
-  if(el.dataset&&el.dataset.ctl!==undefined){if(!ctFind(el.value,el.dataset.ctl==='e'?ESIM_COUNTRIES:CTL()))render();return;}
+  if(el.dataset&&el.dataset.ctl!==undefined){if(!ctFind(el.value,el.dataset.ctl==='e'?ESC():CTL()))render();return;}
   if(el.id==='de-where'){const c=el.value==='customer',L=document.getElementById('de-loc'),O=document.getElementById('de-owner');if(L)L.disabled=el.value!=='office';if(O)O.disabled=!c;return;}
   if(el.dataset.st){S.filter=el.value;render();return;}
   if(el.dataset.disc){const c=cust(el.dataset.disc);c.disc=+el.value;toast(c.name+' の割引率を '+c.disc+'% に変更(試作では監査ログ未実装)');render();}
@@ -802,7 +806,7 @@ function orderForm(){
   const holdNote=(!E&&hold.length)?'<div class="pill info" style="white-space:normal;display:block">'+T('Your company holds '+hold.length+' Wi-Fi devices ('+idle+' available now). Choose which of your own devices to use (by IMEI). They need no delivery. To borrow more, enter the number below and a delivery address.','Công ty bạn đang giữ '+hold.length+' thiết bị Wi-Fi (hiện sẵn sàng '+idle+'). Hãy chọn thiết bị của bạn muốn dùng (theo IMEI), không cần giao hàng. Muốn mượn thêm, nhập số lượng bên dưới và địa chỉ giao hàng.')+'</div>':'';
   const ownPick='<div><label>'+T('Your own devices to use (no delivery)','Thiết bị của bạn muốn dùng (không cần giao)')+'</label><div class="stack" style="gap:6px">'+(idleL.map(d=>'<div><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" data-sel="'+d.id+'"'+(form.sel.includes(d.id)?' checked':'')+'> <span class="mono">'+d.id+'</span> <span class="muted small">'+d.model+' · IMEI '+d.imei+'</span></label>'+(form.sel.includes(d.id)?'<input type="text" data-u="'+d.id+'" maxlength="60" style="margin:4px 0 4px 26px;width:calc(100% - 26px)" placeholder="'+T('Who will use this device? (name)','Ai sẽ sử dụng thiết bị này? (tên)')+'" value="'+esc(form.users[d.id]||'')+'">':'')+'</div>').join('')||'<span class="muted small">'+T('All your devices are in use right now.','Tất cả thiết bị của bạn đang được sử dụng.')+'</span>')+'</div></div><div><label for="f-extra">'+T('Additional devices to borrow (delivered to you)','Số thiết bị mượn thêm (giao đến bạn)')+'</label><input id="f-extra" type="number" min="0" max="50" data-f="extra" value="'+form.extra+'"></div>';
   const fields=(E?'':'')+(E?
-   '<div class="acts" role="group" aria-label="'+T('Plan type','Loại gói')+'">'+[['d',T('Daily (data per day)','Theo ngày (dung lượng mỗi ngày)')],['q',T('Quota (total data)','Theo gói (tổng dung lượng)')]].map(x=>'<button class="'+(form.etype===x[0]?'on':'')+'" data-a="etype" data-id="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><p class="muted small" style="margin:0">'+(form.etype==='d'?T('Daily: high speed up to a fixed amount each day, then reduced speed.','Theo ngày: tốc độ cao đến một mức dung lượng cố định mỗi ngày, sau đó giảm tốc.'):T('Quota: use the total data within the validity period.','Theo gói: dùng hết tổng dung lượng trong thời hạn của gói.'))+' '+T('Prices shown are corporate prices (incl. VAT).','Giá hiển thị là giá doanh nghiệp (đã gồm VAT).')+'</p><div class="row">'+country+'<div><label for="f-plan">'+T('Package','Gói cước')+'</label><select id="f-plan" data-f="plan">'+plansFor(form.country,form.etype).map(p=>'<option value="'+p.id+'"'+(form.plan===p.id?' selected':'')+'>'+pname(p)+' — '+vnd(p.pb)+'</option>').join('')+'</select></div></div>'+
+   '<div class="acts" role="group" aria-label="'+T('Plan type','Loại gói')+'">'+[['d',T('Daily (data per day)','Theo ngày (dung lượng mỗi ngày)')],['q',T('Quota (total data)','Theo gói (tổng dung lượng)')]].map(x=>'<button class="'+(form.etype===x[0]?'on':'')+'" data-a="etype" data-id="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><p class="muted small" style="margin:0">'+(form.etype==='d'?T('Daily: high speed up to a fixed amount each day, then reduced speed.','Theo ngày: tốc độ cao đến một mức dung lượng cố định mỗi ngày, sau đó giảm tốc.'):T('Quota: use the total data within the validity period.','Theo gói: dùng hết tổng dung lượng trong thời hạn của gói.'))+' '+T('Prices shown are corporate prices (incl. VAT).','Giá hiển thị là giá doanh nghiệp (đã gồm VAT).')+'</p><div class="row">'+country+'<div><label for="f-plan">'+T('Package','Gói cước')+'</label><select id="f-plan" data-f="plan">'+plansFor(form.country,form.etype).map(p=>'<option value="'+p.id+'"'+(form.plan===p.id?' selected':'')+'>'+pname(p)+' — '+vnd(epb(p))+'</option>').join('')+'</select></div></div>'+
    '<div class="row">'+qty+'<div><label for="f-start">'+T('Activation start date','Ngày bắt đầu sử dụng')+'</label><input id="f-start" type="date" data-f="start" value="'+form.start+'"></div></div>'+
    '<div><label for="f-email">'+T('Email to receive the QR code','Email nhận mã QR')+'</label><input id="f-email" type="email" data-f="email" value="'+esc(form.email)+'" placeholder="'+T('e.g. ops@example.com','VD: ops@example.com')+'"></div>'+note:
    blocksUI()+emailW);
@@ -978,7 +982,7 @@ function saSave(id,st){
   }).catch(()=>{S.busy=false;toast('通信できませんでした');});
 }
 /* 料金表: 価格データは注文計算と同じ表(CT / MONTHLY / ES / INS)を使う。ここに別の価格を持たない=注文金額とズレない */
-const PL={cust:'',q:'',t:'all'};
+const PL={cust:'',q:'',t:'all',l:''};
 function vPrice(kind){const _p=PLC;PLC=kind==='w'&&PL.cust?plOf(PL.cust):'';try{return vPrice0(kind);}finally{PLC=_p;}}
 function vPrice0(kind){
   const c=PL.cust?cust(PL.cust):null,dp=c&&!PLC?(+c.disc||0):0,q=PL.q.trim().toLowerCase();
@@ -994,9 +998,18 @@ function vPrice0(kind){
       tbl(['国・地域','#500MB/日','#1GB/日','#5GB/日','月額プラン(30日)'],[rows])+
       '<p class="muted small"><span>金額はすべて 1台・VAT抜き(₫)。割引はレンタル料金に適用され、保険には適用されません。</span></p><p class="muted small"><span>保険</span>: '+vnd(INS.day)+' <span>/台/日 または</span> '+vnd(INS.month)+' <span>/台/月</span></p></div>';
   }
+  if(S.admin&&PL.l&&typeof ESPL!=='undefined'&&ESPL[PL.l]){
+    const L=ESPL[PL.l],lsel='<select data-pl="l" aria-label="価格表">'+[['','標準価格(VAT込)'],['TOYOTA','TOYOTA 特別価格(税抜)'],['YAMAHA','YAMAHA 特別価格(税抜)']].map(o=>'<option value="'+o[0]+'"'+(PL.l===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
+    const cell=v=>v?'<b>'+vnd(v)+'</b><div class="small muted" style="white-space:nowrap">VAT込 '+vnd(Math.round(v*1.1))+'</div>':'<span class="muted">–</span>';
+    const lab=r=>r[0]?esc(cj(r[0]))+' <span class="muted small">'+esc(cen(r[0]))+' ['+r[0]+']</span>':esc(r[1]);
+    const sec=(t,ti)=>{const rs=L[t].r.filter(r=>!q||(((r[0]?ctLabel(r[0])+' '+cj(r[0]):'')+' '+r[1]).toLowerCase().includes(q)));return '<h3 style="margin:14px 0 6px;font-size:14px">'+ti+'</h3>'+tbl(['国・地域'].concat(L[t].c.map(c=>'#'+c)),[rs.map(r=>'<tr><td>'+lab(r)+'</td>'+r[2].map(v=>'<td class="num">'+cell(v)+'</td>').join('')+'</tr>').join('')]);};
+    return '<div class="stack"><div class="tools">'+search+lsel+'</div><div class="note"><b>'+PL.l+'</b> <span>の特別価格表です。元の価格表(税抜)のとおりに載せています。</span></div>'+sec('d','日額(Daily): 1日あたりの単価')+sec('q','総量(Quota): 1枚あたりの価格')+
+      '<p class="muted small"><span>金額はすべて 1枚・税抜(₫)。小さい数字はVAT10%込の参考値です。国コードのない行(地域プランなど)は、元の価格表の名前のまま載せています。この価格表を割り当てた顧客の注文は、日額は「1日単価×日数」、総量は容量と日数が一致する1枚価格(×1.1)で計算します。表にないプランは注文できません。</span></p></div>';
+  }
+  const lsel0=S.admin&&typeof ESPL!=='undefined'?'<select data-pl="l" aria-label="価格表">'+[['','標準価格(VAT込)'],['TOYOTA','TOYOTA 特別価格(税抜)'],['YAMAHA','YAMAHA 特別価格(税抜)']].map(o=>'<option value="'+o[0]+'"'+(PL.l===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>':'';
   const ty='<select data-pl="t" aria-label="種類">'+[['all','すべて'],['d','日額(Daily)'],['q','総量(Quota)']].map(o=>'<option value="'+o[0]+'"'+(PL.t===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
   const rows=[];ESIM_ORDER.filter(cc=>ES[cc]&&hit(cc)).forEach(cc=>ES[cc].filter(r=>PL.t==='all'||r[0]===PL.t).forEach(r=>{const pm=PMAP[cc+'|'+r[0]+'|'+r[1]];rows.push('<tr><td>'+esc(cj(cc))+' <span class="muted small">'+esc(cen(cc))+' ['+cc+']</span></td><td>'+esc(pm.ja)+'</td><td class="num">'+(r[4]>r[5]?'<s class="muted">'+vnd(r[4])+'</s>':vnd(r[4]))+'</td><td class="num"><b>'+vnd(r[5])+'</b></td></tr>');}));
-  return '<div class="stack"><div class="tools">'+search+ty+'</div>'+tbl(['国・地域','プラン','#定価','#販売価格'],[rows.join('')])+
+  return '<div class="stack"><div class="tools">'+search+lsel0+ty+'</div>'+tbl(['国・地域','プラン','#定価','#販売価格'],[rows.join('')])+
     '<p class="muted small"><span>金額はすべて VAT込(₫)。eSIMには、顧客ごとの割引率は適用されません(注文の金額計算と同じ扱い)。</span></p></div>';
 }
 function confirmHtml(){
@@ -1124,7 +1137,11 @@ function endSession(msg){S.stk=null;S.mc=false;S.users=null;S.who='';try{session
 /* 特別価格表: 顧客画面には、その顧客自身の価格表だけがサーバーから届く(他社の特別価格は公開版のHTMLに入れない) */
 function cleanPlt(x){const o={p:{},m:{}};if(!x||typeof x!=='object')return o;const nn=v=>(v===null||v===undefined)?null:(isFinite(+v)&&+v>0&&+v<1e8?Math.round(+v):null);
   Object.keys(x.p||{}).forEach(c=>{if(/^[A-Z]{2}$/.test(c)&&Array.isArray(x.p[c]))o.p[c]=[nn(x.p[c][0]),nn(x.p[c][1]),nn(x.p[c][2])];});
-  Object.keys(x.m||{}).forEach(c=>{if(/^[A-Z]{2}$/.test(c)&&Array.isArray(x.m[c]))o.m[c]=x.m[c].filter(r=>Array.isArray(r)&&/^M[A-Z0-9]{1,3}$/.test(String(r[0]))&&nn(r[2])).map(r=>[String(r[0]),String(r[1]).slice(0,20),nn(r[2])]);});return o;}
+  Object.keys(x.m||{}).forEach(c=>{if(/^[A-Z]{2}$/.test(c)&&Array.isArray(x.m[c]))o.m[c]=x.m[c].filter(r=>Array.isArray(r)&&/^M[A-Z0-9]{1,3}$/.test(String(r[0]))&&nn(r[2])).map(r=>[String(r[0]),String(r[1]).slice(0,20),nn(r[2])]);});
+  if(x.e&&typeof x.e==='object'){const e={d:{},q:{}},ok=k=>/^[A-Z][A-Z0-9_]{1,9}$/.test(k);
+    Object.keys(x.e.d||{}).forEach(c=>{if(ok(c)&&x.e.d[c]&&typeof x.e.d[c]==='object'){e.d[c]={};Object.keys(x.e.d[c]).forEach(g=>{if(/^\d{1,3}(MB|GB)$/.test(g)&&nn(x.e.d[c][g]))e.d[c][g]=nn(x.e.d[c][g]);});}});
+    Object.keys(x.e.q||{}).forEach(c=>{if(ok(c)&&x.e.q[c]&&typeof x.e.q[c]==='object'){e.q[c]={};Object.keys(x.e.q[c]).forEach(g=>{if(/^\d{1,3}(MB|GB)\/\d{1,3}$/.test(g)&&nn(x.e.q[c][g]))e.q[c][g]=nn(x.e.q[c][g]);});}});o.e=e;}
+  return o;}
 function applyPl(c,p){if(!c)return;if(p&&/^[A-Z_]{2,16}$/.test(String(p.pl||''))&&p.plt)PLT[p.pl]=cleanPlt(p.plt);c.pl=(p&&PLT[p.pl])?p.pl:'';}
 function startSession(j,keep){
   const p=j.profile||{};
