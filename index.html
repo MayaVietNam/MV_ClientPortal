@@ -933,7 +933,12 @@ const actIs=o=>o.product==='wifi'&&cust(o.cust).term==='postpay'&&!(o.legs&&o.le
 const actTodo=()=>DB.orders.filter(o=>actIs(o)&&o.as!=='ok'&&String(o.end||'')<TODAY);
 const actLbl=o=>o.as==='ok'?['確定','ok']:o.as==='draft'?['顧客確認待ち','warn']:['予定(未入力)','b-gray'];
 const validD=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&!isNaN(new Date(v+'T00:00:00'));
-const rangesOf=o=>o.ar&&o.ar.length?o.ar.map(r=>[r[0],r[1]]):[[o.start,o.end]];
+/* 予定の期間。複数国の注文は、国ごとの期間(間が空いていればそのまま空ける。重なる・隣り合う期間はひとつにまとめる) */
+function planRanges(o){
+  const L=(o.legs&&o.legs.length>1)?o.legs.map(l=>[l.start,l.end]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0):[[o.start,o.end]];
+  const M=[];L.forEach(r=>{const l=M[M.length-1];if(l&&r[0]<=addD(l[1],1)){if(r[1]>l[1])l[1]=r[1];}else M.push([r[0],r[1]]);});return M;
+}
+const rangesOf=o=>o.ar&&o.ar.length?o.ar.map(r=>[r[0],r[1]]):planRanges(o);
 function saGet(o){const X=S.st;X.ed=X.ed||{};if(!X.ed[o.id])X.ed[o.id]=rangesOf(o);return X.ed[o.id];}
 function saCheck(rs){   /* 入力中の期間のチェック。{days, err} */
   let days=0;const L=[];
@@ -952,7 +957,7 @@ function saLive(o){const c=saCheck(saGet(o)),a=document.getElementById('sad-'+o.
 const saO=id=>ord(String(id).split('|')[0]);
 A.saAdd=id=>{const o=saO(id);if(!o)return;const rs=saGet(o),last=rs.length?rs[rs.length-1][1]:o.start;rs.push([addD(validD(last)?last:o.start,2),addD(validD(last)?last:o.start,2)]);};
 A.saDel=id=>{const o=saO(id),i=+String(id).split('|')[1];if(!o)return;const rs=saGet(o);if(rs.length>1)rs.splice(i,1);};
-A.saPlan=id=>{const o=saO(id);if(o)S.st.ed[o.id]=[[o.start,o.end]];};
+A.saPlan=id=>{const o=saO(id);if(o)S.st.ed[o.id]=planRanges(o);};
 A.saDraft=id=>saSave(id,'draft');A.saOk=id=>saSave(id,'ok');A.saClr=id=>saSave(id,'');
 function saSave(id,st){
   if(S.busy||!(S.role==='admin'||S.role==='staff'))return;const o=ord(id);if(!o)return;
