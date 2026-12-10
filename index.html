@@ -1103,7 +1103,7 @@ const admLangBar=()=>'';
 /* 編集した内容を保存する(サーバーで金額を再計算。顧客の画面にも反映される) */
 /* 注文明細書をPDFで書き出す(画面には出さず、裏で作る) */
 A.dfw=id=>{if(!S.df)S.df={q:'',w:'all'};S.df.w=(S.df.w===id?'all':id);S.df.q='';};
-A.devnew=()=>{if(S.role==='admin'||S.role==='staff')S.modal={type:'devnew',id:'',err:'',v:{where:'office',loc:'REGUS',owner:'',status:'stock',imei:'',id:''}};};
+A.devnew=()=>{if(S.role==='admin'||S.role==='staff')S.modal={type:'devnew',id:'',err:'',v:{where:'office',loc:'REGUS',owner:'',status:'stock',imei:'',id:'',memo:''}};};
 /* 顧客・端末・SIM・Agent・ユーザーを変える操作のあとは、管理データを取り直す(注文だけの保存では取り直さない=速い) */
 const ADM_TYPES=/^(custnew|custedit|devnew|devedit|contractup|simnew|simedit|agentsave|reissue|unlock|staff)/;
 {let sx=0,sy=0,on=false;
