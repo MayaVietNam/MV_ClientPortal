@@ -386,19 +386,27 @@ const imeiList=(ids,u)=>ids.map(id=>id+' ('+(dv(id)||{imei:'-'}).imei+(uname(u,i
 const add=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return fmt(d);};
 const qu=o=>o.product==='esim'?'枚':'台';
 const planLabel=o=>findPlan(o.plan).ja;
+/* 後払いの利用実績(複数国の注文): 実際に通信した日を、その日が入る国の期間に当てはめる(重なる日は高いほう、どの期間にも入らない日は直前の国)。連続する同じ国ごとに1つの区間にする */
+function actSegs(o,LG){
+  const ord=LG.map((l,i)=>i).sort((a,b)=>LG[a].start<LG[b].start?-1:LG[a].start>LG[b].start?1:0);
+  const pick=d=>{let b=-1;LG.forEach((l,i)=>{if(d>=l.start&&d<=l.end&&(b<0||l.rate>LG[b].rate))b=i;});if(b>=0)return b;let c=ord[0];ord.forEach(i=>{if(LG[i].start<=d)c=i;});return c;};
+  const out=[];const rs=o.ar.map(r=>[String(r[0]),String(r[1])]).sort((a,b)=>a[0]<b[0]?-1:1);
+  rs.forEach(r=>{let d=r[0],n=0,cur=null;while(d<=r[1]&&n++<400){const i=pick(d);if(cur&&cur.i===i){cur.end=d;cur.days++;}else{cur={i,start:d,end:d,days:1};out.push(cur);}d=add(d,1);}});
+  return out.map(g=>({country:LG[g.i].country,pack:LG[g.i].pack,rate:LG[g.i].rate,start:g.start,end:g.end,days:g.days}));
+}
 function calc(o,disc){
   if(o.product==='esim'){const pl=findPlan(o.plan);const rate=pl.pb;const sub=rate*o.qty;const dp=0;const dsc=sub*dp/100,t0=sub-dsc,net=t0/1.1,vr=vatRate(o.cust),vat=vr===10?t0-net:net*vr/100,total=vr===10?t0:net+vat;return OV(o,{days:pl.days,rate,list:pl.list,listSub:pl.list*o.qty,sub,dp,dsc,net,vat,total,plan:pl,vr});}
   const LG=(o.legs&&o.legs.length>1)?legCalc(o):null;
   const days=LG?Math.max(1,LG.reduce((a,l)=>a+l.days,0)):Math.max(1,diff(o.start,o.end)+1);
   const pk=o.pack||defPack(o.country);
   const rate=packPrice(o.country,pk);
-  const adOn=!LG&&o.ad!=null&&isFinite(+o.ad)&&+o.ad>=0&&+o.ad<=999,dUse=adOn?Math.floor(+o.ad):days;   /* 後払い: 実際に通信した日数(確認後)。保険は予定の期間のまま */
-  const sub=LG?LG.reduce((a,l)=>a+legAmt(l),0)*o.qty:(isM(pk)?rate*Math.ceil(dUse/30)*o.qty:rate*o.qty*dUse);
+  const adOn=!LG&&o.ad!=null&&isFinite(+o.ad)&&+o.ad>=0&&+o.ad<=999,SG=(LG&&o.ad!=null&&Array.isArray(o.ar)&&o.ar.length&&o.ar.length<=20&&!LG.some(l=>l.monthly))?actSegs(o,LG):null,dUse=SG?SG.reduce((a,g)=>a+g.days,0):adOn?Math.floor(+o.ad):days;   /* 後払い: 実際に通信した日数(確認後)。保険は予定の期間のまま */
+  const sub=SG?SG.reduce((a,g)=>a+g.rate*g.days,0)*o.qty:LG?LG.reduce((a,l)=>a+legAmt(l),0)*o.qty:(isM(pk)?rate*Math.ceil(dUse/30)*o.qty:rate*o.qty*dUse);
   const dp=disc!=null?disc:cust(o.cust).disc;
   const dsc=sub*dp/100,net=sub-dsc;
   const insA=o.ins==='day'?INS.day*days*o.qty:o.ins==='month'?INS.month*Math.ceil(days/30)*o.qty:0;
   const vr=vatRate(o.cust),vat=(net+insA)*vr/100;
-  return OV(o,{days:dUse,planDays:days,rate,sub,dp,dsc,net,vat,ins:insA,total:net+insA+vat,legs:LG,monthly:isM(pk),blocks:Math.ceil(dUse/30),vr});
+  return OV(o,{days:dUse,planDays:days,rate,sub,dp,dsc,net,vat,ins:insA,total:net+insA+vat,legs:LG,segs:SG,monthly:isM(pk),blocks:Math.ceil(dUse/30),vr});
 }
 /* 社内が理由つきで決めた特別価格(税込の合計)。税込合計を固定し、VATと税抜をそこから逆算する。顧客からの注文では無視される */
 function OV(o,r){
@@ -908,19 +916,20 @@ const ST_OK=['approved','delivery','using','onsite','completed','returned','issu
 /* 明細の行: 利用実績の期間が複数ある日額プランは、期間ごとに行を分ける(金額は日数で按分し、端数は最後の行で合わせる)。月額プラン・特別価格は1行 */
 function stRows(x){
   const o=x.o,k=x.k;
+  if(k.segs&&!k.ovr){const W=k.segs.reduce((a,g)=>a+g.rate*g.days,0)||1;let acc=0;return k.segs.map((g,i)=>{const t=i<k.segs.length-1?Math.round(k.total*g.rate*g.days/W):k.total-acc;acc+=t;return {from:g.start,to:g.end,days:g.days,total:t};});}
   if(!(o.ar&&o.ar.length&&o.product==='wifi'&&!k.monthly&&!k.ovr&&!k.legs&&k.days>0))return [{from:o.start,to:o.end,days:k.days,total:k.total}];
   const rs=o.ar.slice().sort((a,b)=>a[0]<b[0]?-1:1);let acc=0;
   return rs.map((r,i)=>{const d=diff(r[0],r[1])+1,t=i<rs.length-1?Math.round(k.total*d/k.days):k.total-acc;acc+=t;return {from:r[0],to:r[1],days:d,total:t};});
 }
 function saSec(D){
   const L=D.lines.filter(x=>x.o.product==='wifi'&&cust(x.o.cust).term==='postpay');if(!L.length)return '';
-  return '<div class="stack" style="gap:8px"><b class="small">利用実績(通信した日)</b><p class="muted small" style="margin:0">予定どおりでない注文だけ、期間を直してください。日を飛ばして使った場合は「+ 期間を追加」で行を分けます(例: 12/1〜12/3 と 12/5 → 4日)。入力後は「保存」(顧客確認待ち)→ お客様に確認してもらってから「確定」。</p>'+L.map(x=>actIs(x.o)?saUI(x.o):'<div class="small muted"><b class="mono">'+esc(x.o.id)+'</b> <span>複数国の注文は、予定のまま計算します。</span></div>').join('')+'</div>';
+  return '<div class="stack" style="gap:8px"><b class="small">利用実績(通信した日)</b><p class="muted small" style="margin:0">予定どおりでない注文だけ、期間を直してください。日を飛ばして使った場合は「+ 期間を追加」で行を分けます(例: 12/1〜12/3 と 12/5 → 4日)。入力後は「保存」(顧客確認待ち)→ お客様に確認してもらってから「確定」。</p>'+L.map(x=>actIs(x.o)?saUI(x.o):'<div class="small muted"><b class="mono">'+esc(x.o.id)+'</b> <span>月額プランを含む複数国の注文は、予定のまま計算します。</span></div>').join('')+'</div>';
 }
 /* 月次確認書 → 会社の様式(Excel)用のデータ。Wi-Fiの明細だけ。1行=1レンタル(複数国は国ごと)。金額は税抜、VATは顧客の税率 */
 /* 会社の様式(STMT_TPL)を読み込み、明細の行数に合わせて行を増やして書き込む。書式・結合・印刷設定は様式のまま */
 /* ---- 利用実績(後払い): 通信した日数を入れて確定する。流れ: 予定 → 実績入力(顧客確認待ち) → 確定(顧客が確認したあと)。請求書番号を発行したら変更できない ---- */
 /* 利用実績(後払い)は、月次確認書の画面で入れる。実際に通信した期間を、日付で複数入れられる(例: 12/1〜12/3 と 12/5 → 4日)。流れ: 予定 → 保存(顧客確認待ち) → 確定。請求書番号の発行後は変更不可 */
-const actIs=o=>o.product==='wifi'&&cust(o.cust).term==='postpay'&&!(o.legs&&o.legs.length>1)&&ST_OK.includes(o.status);
+const actIs=o=>o.product==='wifi'&&cust(o.cust).term==='postpay'&&!(o.legs&&o.legs.length>1&&o.legs.some(l=>isM(l.pack)))&&ST_OK.includes(o.status);
 const actTodo=()=>DB.orders.filter(o=>actIs(o)&&o.as!=='ok'&&String(o.end||'')<TODAY);
 const actLbl=o=>o.as==='ok'?['確定','ok']:o.as==='draft'?['顧客確認待ち','warn']:['予定(未入力)','b-gray'];
 const validD=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&!isNaN(new Date(v+'T00:00:00'));
@@ -936,7 +945,7 @@ function saUI(o){
   const can=S.role==='admin'||S.role==='staff',lock=!!o.inv,rs=saGet(o),c=saCheck(rs),l=actLbl(o),k=calc(o);
   const rowsH=rs.map((r,i)=>'<div class="tools" style="margin:0;gap:6px"><input type="date" data-sa="'+o.id+'|'+i+'|0" value="'+esc(r[0])+'" aria-label="開始日"'+(can&&!lock?'':' disabled')+'><span>〜</span><input type="date" data-sa="'+o.id+'|'+i+'|1" value="'+esc(r[1])+'" aria-label="終了日"'+(can&&!lock?'':' disabled')+'>'+(can&&!lock&&rs.length>1?'<button class="sm" data-a="saDel" data-id="'+o.id+'|'+i+'">削除</button>':'')+'</div>').join('');
   const btns=!can?'':lock?'<span class="small muted">請求書発行済み(変更不可)</span>':'<button class="sm" data-a="saAdd" data-id="'+o.id+'">+ 期間を追加</button> <button class="sm" data-a="saPlan" data-id="'+o.id+'">予定の期間に戻して入力</button> <button class="sm" data-a="saDraft" data-id="'+o.id+'">保存(顧客確認待ち)</button> <button class="sm pri" data-a="saOk" data-id="'+o.id+'">確定</button>'+(o.ad!=null?' <button class="sm" data-a="saClr" data-id="'+o.id+'">予定に戻す</button>':'');
-  return '<div style="border:1px solid var(--line,#d9deea);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div class="tools" style="margin:0"><b class="mono">'+esc(o.id)+'</b><span>'+esc(cj(o.country))+' / '+o.qty+'台</span><span class="muted small">予定 '+esc(o.start)+' 〜 '+esc(o.end)+'('+(k.planDays||k.days)+'日)</span><span class="pill '+l[1]+'">'+l[0]+'</span></div>'+rowsH+
+  return '<div style="border:1px solid var(--line,#d9deea);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div class="tools" style="margin:0"><b class="mono">'+esc(o.id)+'</b><span>'+esc(legsOf(o).map(l=>cj(l.country)).filter((v,i,x)=>x.indexOf(v)===i).join(' + '))+' / '+o.qty+'台</span><span class="muted small">予定 '+esc(o.start)+' 〜 '+esc(o.end)+'('+(k.planDays||k.days)+'日)</span><span class="pill '+l[1]+'">'+l[0]+'</span></div>'+rowsH+
     '<div class="small"><span>通信した日数</span>: <b id="sad-'+o.id+'">'+c.days+'</b> <span>日</span> <span id="sae-'+o.id+'" style="color:#b42318">'+esc(c.err)+'</span></div><div class="tools" style="margin:0">'+btns+'</div></div>';
 }
 function saLive(o){const c=saCheck(saGet(o)),a=document.getElementById('sad-'+o.id),b=document.getElementById('sae-'+o.id);if(a)a.textContent=c.days;if(b)b.textContent=c.err;}
