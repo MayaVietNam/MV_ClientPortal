@@ -650,7 +650,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset&&el.dataset.ctl!==undefined){if(!ctFind(el.value,el.dataset.ctl==='e'?ESIM_COUNTRIES:CTL()))render();return;}
-  if(el.id==='de-where'){const c=el.value==='customer',L=document.getElementById('de-loc'),O=document.getElementById('de-owner');if(L)L.disabled=c;if(O)O.disabled=!c;return;}
+  if(el.id==='de-where'){const c=el.value==='customer',L=document.getElementById('de-loc'),O=document.getElementById('de-owner');if(L)L.disabled=el.value!=='office';if(O)O.disabled=!c;return;}
   if(el.dataset.st){S.filter=el.value;render();return;}
   if(el.dataset.disc){const c=cust(el.dataset.disc);c.disc=+el.value;toast(c.name+' の割引率を '+c.disc+'% に変更(試作では監査ログ未実装)');render();}
 });
