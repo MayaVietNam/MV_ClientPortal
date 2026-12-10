@@ -558,7 +558,7 @@ function cleanOrder(o){
     if(o.ovr!=null){const ot=Number(o.ovr.total),ow=txt(o.ovr.reason,200).trim();if(!(isFinite(ot)&&ot>=0&&ot<=1e10&&Math.floor(ot)===ot)||ow.length<3)return null;r.ovr={total:ot,reason:ow};}
     if(o.pick!=null){if(!Array.isArray(o.pick)||o.pick.length>50||o.pick.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pick=o.pick.slice();}
     if(o.pd!=null){if(!Array.isArray(o.pd)||o.pd.length>50||o.pd.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pd=o.pd.slice();}
-    if(o.ad!=null&&(o.as==='draft'||o.as==='ok')){const a=int(o.ad,999);if(a===null)return null;r.ad=a;r.as=o.as;r.asAt=txt(o.asAt,19);r.asBy=txt(o.asBy,40);}
+    if(o.ad!=null&&(o.as==='draft'||o.as==='ok')){const a=int(o.ad,999);if(a===null)return null;if(Array.isArray(o.ar)&&o.ar.length<=20&&o.ar.every(x=>Array.isArray(x)&&x.length===2&&validD(x[0])&&validD(x[1])))r.ar=o.ar.map(x=>[x[0],x[1]]);r.ad=a;r.as=o.as;r.asAt=txt(o.asAt,19);r.asBy=txt(o.asBy,40);}
     if(o.users!=null){if(typeof o.users!=='object'||Array.isArray(o.users))return null;r.users={};for(const k in o.users){if(!RE_DEV.test(k))return null;r.users[k]=txt(o.users[k],60);}}
     if(o.legs!=null){if(!Array.isArray(o.legs)||o.legs.length>10)return null;r.legs=[];for(const l of o.legs){if(!l||!code(l.country)||!code(l.pack)||!date(l.start)||!date(l.end))return null;r.legs.push({country:l.country,pack:l.pack,start:l.start,end:l.end});}}
     return r;
@@ -600,7 +600,7 @@ document.addEventListener('input',e=>{
   let el=e.target;
   if(el.dataset&&el.dataset.ctl!==undefined){const c=ctFind(el.value,el.dataset.ctl==='e'?ESIM_COUNTRIES:CT.map(r=>r[0]));if(!c)return;el={dataset:Object.assign({},el.dataset),value:c,type:'text'};}
   if(el.dataset.stm!==undefined&&S.st){const k=el.dataset.stm;if(k==='who'){S.st.who=el.value.slice(0,60);try{localStorage.setItem('mv_who',S.st.who);}catch(_){}return;}if(k==='cust'||k==='month'){S.st[k]=el.value;render();}else{const m=k.match(/^adj([LA]):(\d+)$/);if(m&&S.st.adj[+m[2]])S.st.adj[+m[2]][m[1]==='L'?'l':'a']=el.value;}return;}
-  if(el.dataset.ac!==undefined){ACT[el.dataset.ac]=el.value;render();return;}
+  if(el.dataset.sa!==undefined){const a=el.dataset.sa.split('|'),o=ord(a[0]);if(o){saGet(o)[+a[1]][+a[2]]=el.value;saLive(o);}return;}
   if(el.dataset.pl!==undefined){PL[el.dataset.pl]=el.value;render();if(el.dataset.pl==='q'){const n=document.getElementById('plq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}return;}
   if(el.dataset.q!==undefined){S.q=el.value;render();const n=document.getElementById('q');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
   if(el.dataset.pxpre!==undefined){S.pxPre=S.pxPre||{cust:'',src:'zalo'};S.pxPre[el.dataset.pxpre]=el.value;return;}
@@ -813,7 +813,7 @@ function shell(inner){
   const cu=S.role==='customer';
   const groups=cu?[['MENU',[['history',T('Order history','Lịch sử đơn hàng')],['account',T('Company info & devices','Thông tin công ty & thiết bị')]]]]:NAV;
   const hide=(S.role==='accounting'?['dev','sim','logi','neworder']:S.role==='viewer'?['neworder','mail']:[]).concat(S.role==='admin'?[]:['comm']);
-  const badge=id=>{if(id==='dev')return DB.devices.filter(d=>d.state==='stock').length;if(id==='logi'){const L=logistics();return L.dl.length+L.col.length;}if(id==='act'){const n=actTodo().length;return n||'';}return '';};
+  const badge=id=>{if(id==='dev')return DB.devices.filter(d=>d.state==='stock').length;if(id==='logi'){const L=logistics();return L.dl.length+L.col.length;}if(id==='stmt'){const n=actTodo().length;return n||'';}return '';};
   const item=i=>{const b=cu?'':badge(i[0]);return '<button class="sitem '+(S.tab===i[0]?'on':'')+'" data-a="tab" data-id="'+i[0]+'"><i class="ic"></i><span>'+i[1]+'</span>'+(b!==''?'<span class="bd">'+b+'</span>':'')+'</button>';};
   const nv=navState();
   const nav=groups.map(g=>{const its=g[1].filter(i=>!hide.includes(i[0]));if(!its.length)return '';
@@ -905,37 +905,53 @@ function devLineC(o){
 /* ---- 月次 利用実績確認書(Post-pay 向け。税務上の請求書ではない) ---- */
 const ST_OK=['approved','delivery','using','onsite','completed','returned','issued'];
 /* スクリーンショットを読み込み、幅1400pxまで縮小したJPEGにして持つ(画面を閉じるまで。月次確認書の表の下に入る) */
+/* 明細の行: 利用実績の期間が複数ある日額プランは、期間ごとに行を分ける(金額は日数で按分し、端数は最後の行で合わせる)。月額プラン・特別価格は1行 */
+function stRows(x){
+  const o=x.o,k=x.k;
+  if(!(o.ar&&o.ar.length&&o.product==='wifi'&&!k.monthly&&!k.ovr&&!k.legs&&k.days>0))return [{from:o.start,to:o.end,days:k.days,total:k.total}];
+  const rs=o.ar.slice().sort((a,b)=>a[0]<b[0]?-1:1);let acc=0;
+  return rs.map((r,i)=>{const d=diff(r[0],r[1])+1,t=i<rs.length-1?Math.round(k.total*d/k.days):k.total-acc;acc+=t;return {from:r[0],to:r[1],days:d,total:t};});
+}
+function saSec(D){
+  const L=D.lines.filter(x=>x.o.product==='wifi'&&cust(x.o.cust).term==='postpay');if(!L.length)return '';
+  return '<div class="stack" style="gap:8px"><b class="small">利用実績(通信した日)</b><p class="muted small" style="margin:0">予定どおりでない注文だけ、期間を直してください。日を飛ばして使った場合は「+ 期間を追加」で行を分けます(例: 12/1〜12/3 と 12/5 → 4日)。入力後は「保存」(顧客確認待ち)→ お客様に確認してもらってから「確定」。</p>'+L.map(x=>actIs(x.o)?saUI(x.o):'<div class="small muted"><b class="mono">'+esc(x.o.id)+'</b> <span>複数国の注文は、予定のまま計算します。</span></div>').join('')+'</div>';
+}
 /* 月次確認書 → 会社の様式(Excel)用のデータ。Wi-Fiの明細だけ。1行=1レンタル(複数国は国ごと)。金額は税抜、VATは顧客の税率 */
 /* 会社の様式(STMT_TPL)を読み込み、明細の行数に合わせて行を増やして書き込む。書式・結合・印刷設定は様式のまま */
 /* ---- 利用実績(後払い): 通信した日数を入れて確定する。流れ: 予定 → 実績入力(顧客確認待ち) → 確定(顧客が確認したあと)。請求書番号を発行したら変更できない ---- */
-const ACT={month:'',cust:'',st:'todo'};
+/* 利用実績(後払い)は、月次確認書の画面で入れる。実際に通信した期間を、日付で複数入れられる(例: 12/1〜12/3 と 12/5 → 4日)。流れ: 予定 → 保存(顧客確認待ち) → 確定。請求書番号の発行後は変更不可 */
 const actIs=o=>o.product==='wifi'&&cust(o.cust).term==='postpay'&&!(o.legs&&o.legs.length>1)&&ST_OK.includes(o.status);
 const actTodo=()=>DB.orders.filter(o=>actIs(o)&&o.as!=='ok'&&String(o.end||'')<TODAY);
 const actLbl=o=>o.as==='ok'?['確定','ok']:o.as==='draft'?['顧客確認待ち','warn']:['予定(未入力)','b-gray'];
-function vAct(){
-  const can=S.role==='admin'||S.role==='staff';
-  if(!ACT.month&&!ACT._i){const a=TODAY.split('-'),y=+a[0],m=+a[1]-1;ACT.month=m<1?(y-1)+'-12':y+'-'+('0'+m).slice(-2);ACT._i=1;}
-  const base=DB.orders.filter(actIs);
-  const months=[...new Set(base.map(o=>String(o.end||'').slice(0,7)))].sort().reverse();if(ACT.month&&!months.includes(ACT.month))months.unshift(ACT.month);
-  const cs=[...new Set(base.map(o=>o.cust))].map(id=>cust(id)).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-  const list=base.filter(o=>(!ACT.month||String(o.end||'').slice(0,7)===ACT.month)&&(!ACT.cust||o.cust===ACT.cust)&&(ACT.st==='all'||(ACT.st==='todo'?o.as!=='ok':ACT.st==='draft'?o.as==='draft':o.as==='ok'))).sort((a,b)=>String(a.end).localeCompare(String(b.end))||a.id.localeCompare(b.id));
-  const so2=(k,ops,v)=>'<select data-ac="'+k+'" aria-label="'+k+'">'+ops.map(x=>'<option value="'+esc(x[0])+'"'+(String(v)===String(x[0])?' selected':'')+'>'+esc(x[1])+'</option>').join('')+'</select>';
-  const bar='<div class="tools">'+so2('month',[['','すべての月']].concat(months.map(m=>[m,m+'(終了月)'])),ACT.month)+so2('cust',[['','顧客: すべて']].concat(cs.map(c=>[c.id,c.name])),ACT.cust)+so2('st',[['todo','未確定すべて'],['draft','顧客確認待ち'],['ok','確定済み'],['all','すべて']],ACT.st)+'</div>';
-  const rows=list.map(o=>{const k=calc(o),pd=k.planDays||k.days,l=actLbl(o),lock=!!o.inv;
-    const inp=can&&!lock?'<input id="acd-'+o.id+'" type="number" min="0" max="999" step="1" style="width:84px" value="'+(o.ad!=null?o.ad:pd)+'" aria-label="実績日数">':'<b>'+(o.ad!=null?o.ad:'-')+'</b>';
-    const btn=!can?'':lock?'<span class="small muted">請求書発行済み(変更不可)</span>':'<button class="sm" data-a="actdraft" data-id="'+o.id+'">保存</button> <button class="sm pri" data-a="actok" data-id="'+o.id+'">確定</button>'+(o.ad!=null?' <button class="sm" data-a="actclr" data-id="'+o.id+'">予定に戻す</button>':'');
-    return '<tr><td class="mono">'+esc(o.id)+'</td><td><b>'+esc(cust(o.cust).name)+'</b><div class="small muted">'+esc(cj(o.country))+' / '+o.qty+'台</div></td><td class="small">'+esc(o.start)+'<br>~ '+esc(o.end)+'</td><td class="num">'+pd+'</td><td>'+inp+'</td><td class="num">'+vnd(k.total)+'</td><td><span class="pill '+l[1]+'">'+l[0]+'</span></td><td>'+btn+'</td></tr>';}).join('');
-  return '<div class="stack">'+bar+'<div class="note">金額は「通信した日数」で計算します(保険は予定の期間のまま)。「保存」は顧客確認待ち、「確定」は顧客が確認したあとに押します。複数国の注文は、この画面の対象外(予定のまま)です。</div>'+
-    tbl(['注文番号','顧客','期間(予定)','#予定日数','実績日数(通信した日)','#金額(税込)','状態','操作'],[rows])+'</div>';
+const validD=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&!isNaN(new Date(v+'T00:00:00'));
+const rangesOf=o=>o.ar&&o.ar.length?o.ar.map(r=>[r[0],r[1]]):[[o.start,o.end]];
+function saGet(o){const X=S.st;X.ed=X.ed||{};if(!X.ed[o.id])X.ed[o.id]=rangesOf(o);return X.ed[o.id];}
+function saCheck(rs){   /* 入力中の期間のチェック。{days, err} */
+  let days=0;const L=[];
+  for(const r of rs){if(!validD(r[0])||!validD(r[1]))return {days:0,err:'日付を入れてください'};if(r[0]>r[1])return {days:0,err:'開始日が終了日より後になっています'};L.push(r);days+=diff(r[0],r[1])+1;}
+  L.sort((a,b)=>a[0]<b[0]?-1:1);for(let i=1;i<L.length;i++)if(L[i][0]<=L[i-1][1])return {days,err:'期間が重なっています'};
+  return {days,err:''};
 }
-A.actdraft=id=>actSave(id,'draft');A.actok=id=>actSave(id,'ok');A.actclr=id=>actSave(id,'');
-function actSave(id,st){
+function saUI(o){
+  const can=S.role==='admin'||S.role==='staff',lock=!!o.inv,rs=saGet(o),c=saCheck(rs),l=actLbl(o),k=calc(o);
+  const rowsH=rs.map((r,i)=>'<div class="tools" style="margin:0;gap:6px"><input type="date" data-sa="'+o.id+'|'+i+'|0" value="'+esc(r[0])+'" aria-label="開始日"'+(can&&!lock?'':' disabled')+'><span>〜</span><input type="date" data-sa="'+o.id+'|'+i+'|1" value="'+esc(r[1])+'" aria-label="終了日"'+(can&&!lock?'':' disabled')+'>'+(can&&!lock&&rs.length>1?'<button class="sm" data-a="saDel" data-id="'+o.id+'|'+i+'">削除</button>':'')+'</div>').join('');
+  const btns=!can?'':lock?'<span class="small muted">請求書発行済み(変更不可)</span>':'<button class="sm" data-a="saAdd" data-id="'+o.id+'">+ 期間を追加</button> <button class="sm" data-a="saPlan" data-id="'+o.id+'">予定の期間に戻して入力</button> <button class="sm" data-a="saDraft" data-id="'+o.id+'">保存(顧客確認待ち)</button> <button class="sm pri" data-a="saOk" data-id="'+o.id+'">確定</button>'+(o.ad!=null?' <button class="sm" data-a="saClr" data-id="'+o.id+'">予定に戻す</button>':'');
+  return '<div style="border:1px solid var(--line,#d9deea);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div class="tools" style="margin:0"><b class="mono">'+esc(o.id)+'</b><span>'+esc(cj(o.country))+' / '+o.qty+'台</span><span class="muted small">予定 '+esc(o.start)+' 〜 '+esc(o.end)+'('+(k.planDays||k.days)+'日)</span><span class="pill '+l[1]+'">'+l[0]+'</span></div>'+rowsH+
+    '<div class="small"><span>通信した日数</span>: <b id="sad-'+o.id+'">'+c.days+'</b> <span>日</span> <span id="sae-'+o.id+'" style="color:#b42318">'+esc(c.err)+'</span></div><div class="tools" style="margin:0">'+btns+'</div></div>';
+}
+function saLive(o){const c=saCheck(saGet(o)),a=document.getElementById('sad-'+o.id),b=document.getElementById('sae-'+o.id);if(a)a.textContent=c.days;if(b)b.textContent=c.err;}
+const saO=id=>ord(String(id).split('|')[0]);
+A.saAdd=id=>{const o=saO(id);if(!o)return;const rs=saGet(o),last=rs.length?rs[rs.length-1][1]:o.start;rs.push([addD(validD(last)?last:o.start,2),addD(validD(last)?last:o.start,2)]);};
+A.saDel=id=>{const o=saO(id),i=+String(id).split('|')[1];if(!o)return;const rs=saGet(o);if(rs.length>1)rs.splice(i,1);};
+A.saPlan=id=>{const o=saO(id);if(o)S.st.ed[o.id]=[[o.start,o.end]];};
+A.saDraft=id=>saSave(id,'draft');A.saOk=id=>saSave(id,'ok');A.saClr=id=>saSave(id,'');
+function saSave(id,st){
   if(S.busy||!(S.role==='admin'||S.role==='staff'))return;const o=ord(id);if(!o)return;
-  let n=null;if(st){const el=document.getElementById('acd-'+id),v=el?String(el.value).trim():'';n=Number(v);if(v===''||!isFinite(n)||n<0||n>999||Math.floor(n)!==n){toast('実績日数は、0〜999の整数で入力してください');return;}
-    if(st==='ok'&&!confirm(id+': 実績 '+n+' 日で確定します。顧客に確認してもらった内容ですか?'))return;}
-  S.busy=true;adminCall({type:'actset',orderId:id,state:st,ad:n}).then(j=>{S.busy=false;
-    if(j&&j.ok){if(st){o.ad=n;o.as=st;o.asAt=TODAY;}else{delete o.ad;delete o.as;delete o.asAt;}toast(st==='ok'?'確定しました':st?'保存しました(顧客確認待ち)':'予定に戻しました');pull();render();}
-    else toast(({forbidden:'この操作はできません',notfound:'注文が見つかりません',locked:'請求書番号が発行済みのため変更できません',unsupported:'この注文は対象外です(eSIM・複数国)',days:'日数が正しくありません',status:'この状態の注文には入力できません',auth:'ログインの有効時間が切れました'})[j&&j.error]||'保存できませんでした');
+  let rs=[],c=null;if(st){rs=saGet(o).map(r=>[r[0],r[1]]);c=saCheck(rs);if(c.err){toast(c.err);return;}rs.sort((a,b)=>a[0]<b[0]?-1:1);
+    if(st==='ok'&&!confirm(id+': 通信した日数 '+c.days+' 日(期間 '+rs.map(r=>r[0]===r[1]?r[0]:r[0]+'〜'+r[1]).join(', ')+')で確定します。顧客に確認してもらった内容ですか?'))return;}
+  S.busy=true;adminCall({type:'actset',orderId:id,state:st,ar:rs}).then(j=>{S.busy=false;
+    if(j&&j.ok){if(st){o.ad=c.days;o.ar=rs;o.as=st;o.asAt=TODAY;}else{delete o.ad;delete o.ar;delete o.as;delete o.asAt;}if(S.st&&S.st.ed)delete S.st.ed[id];toast(st==='ok'?'確定しました':st?'保存しました(顧客確認待ち)':'予定に戻しました');pull();render();}
+    else toast(({forbidden:'この操作はできません',notfound:'注文が見つかりません',locked:'請求書番号が発行済みのため変更できません',unsupported:'この注文は対象外です(eSIM・複数国)',days:'日付が正しくありません',overlap:'期間が重なっています',status:'この状態の注文には入力できません',auth:'ログインの有効時間が切れました'})[j&&j.error]||'保存できませんでした');
   }).catch(()=>{S.busy=false;toast('通信できませんでした');});
 }
 /* 料金表: 価格データは注文計算と同じ表(CT / MONTHLY / ES / INS)を使う。ここに別の価格を持たない=注文金額とズレない */
@@ -1061,6 +1077,8 @@ const admLangBar=()=>'';
 /* 既存の注文を、注文フォームに読み込む(詳細・編集 / コピー) */
 /* 編集した内容を保存する(サーバーで金額を再計算。顧客の画面にも反映される) */
 /* 注文明細書をPDFで書き出す(画面には出さず、裏で作る) */
+/* 顧客・端末・SIM・Agent・ユーザーを変える操作のあとは、管理データを取り直す(注文だけの保存では取り直さない=速い) */
+const ADM_TYPES=/^(custnew|custedit|devedit|contractup|simnew|simedit|agentsave|reissue|unlock|staff)/;
 {let sx=0,sy=0,on=false;
 document.addEventListener('touchstart',e=>{const t=e.touches[0];on=!!e.target.closest&&!!e.target.closest('.hlist');sx=t.clientX;sy=t.clientY;},{passive:true});
 document.addEventListener('touchend',e=>{if(!on)return;on=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.5)return;const b=document.querySelector('[data-a=hPage][data-id='+(dx<0?'next':'prev')+']');if(b&&!b.disabled)b.click();},{passive:true});}
