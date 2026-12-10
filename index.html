@@ -1102,8 +1102,10 @@ const admLangBar=()=>'';
 /* 既存の注文を、注文フォームに読み込む(詳細・編集 / コピー) */
 /* 編集した内容を保存する(サーバーで金額を再計算。顧客の画面にも反映される) */
 /* 注文明細書をPDFで書き出す(画面には出さず、裏で作る) */
+A.dfw=id=>{if(!S.df)S.df={q:'',w:'all'};S.df.w=(S.df.w===id?'all':id);S.df.q='';};
+A.devnew=()=>{if(S.role==='admin'||S.role==='staff')S.modal={type:'devnew',id:'',err:'',v:{where:'office',loc:'REGUS',owner:'',status:'stock',imei:'',id:''}};};
 /* 顧客・端末・SIM・Agent・ユーザーを変える操作のあとは、管理データを取り直す(注文だけの保存では取り直さない=速い) */
-const ADM_TYPES=/^(custnew|custedit|devedit|contractup|simnew|simedit|agentsave|reissue|unlock|staff)/;
+const ADM_TYPES=/^(custnew|custedit|devnew|devedit|contractup|simnew|simedit|agentsave|reissue|unlock|staff)/;
 {let sx=0,sy=0,on=false;
 document.addEventListener('touchstart',e=>{const t=e.touches[0];on=!!e.target.closest&&!!e.target.closest('.hlist');sx=t.clientX;sy=t.clientY;},{passive:true});
 document.addEventListener('touchend',e=>{if(!on)return;on=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.5)return;const b=document.querySelector('[data-a=hPage][data-id='+(dx<0?'next':'prev')+']');if(b&&!b.disabled)b.click();},{passive:true});}
