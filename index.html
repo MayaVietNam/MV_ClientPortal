@@ -549,7 +549,7 @@ const A={
 /* ---- 保存した注文の読み戻し(再読み込みしても消えない) ---- */
 function resetDevices(){DB.devices.forEach(d=>{d.state=d.holder?'held':(d.state==='repair'?'repair':'stock');d.order=null;});}
 /* サーバーから届いた注文データを、画面に出す前に検査して作り直す(形式に合わないものは捨てる)。表示崩れ・スクリプト混入を防ぐ */
-const RE_CODE=/^[A-Za-z0-9_.|\/ +\-]{1,60}$/,RE_DATE=/^\d{4}-\d{2}-\d{2}$/,RE_DEV=/^[A-Za-z]{1,4}\d{1,5}$/;
+const RE_CODE=/^[A-Za-z0-9_.|\/ +\-]{1,60}$/,RE_DATE=/^\d{4}-\d{2}-\d{2}$/,RE_DEV=/^[A-Za-z0-9][A-Za-z0-9._\-]{0,19}$/;
 function cleanOrder(o){
   try{
     if(!o||typeof o!=='object'||Array.isArray(o))return null;
