@@ -440,7 +440,7 @@ function calc0(o,disc){
 /* 社内が理由つきで決めた特別価格(税込の合計)。税込合計を固定し、VATと税抜をそこから逆算する。顧客からの注文では無視される */
 function OV(o,r){
   if(o&&o.ovr&&isFinite(+o.ovr.total)&&+o.ovr.total>=0&&String(o.ovr.reason||'').trim().length>=3){
-    const T0=Math.round(+o.ovr.total),vr=r.vr||0;r.auto=r.total;r.ovr=true;r.total=T0;r.vat=T0*vr/(100+vr);r.net=T0-r.vat;r.sub=r.net;r.dsc=0;r.dp=0;r.ins=0;r.sf=0;r.sr=0;
+    const T0=Math.round(+o.ovr.total),vr=r.vr||0,sh=(r.sf||0)+(r.sr||0);r.auto=r.total;r.ovr=true;r.vat=T0*vr/(100+vr)+sh*vr/100;r.total=T0+sh+sh*vr/100;r.net=r.total-r.vat;r.sub=T0-T0*vr/(100+vr);r.dsc=0;r.dp=0;r.ins=0;
   }
   return r;
 }
@@ -516,6 +516,10 @@ const A={
   tab(id){S.tab=id;if(id==='users')loadUsers();if(S.role&&S.role!=='customer'&&S.px&&(id!=='neworder'||S.pxEdit)){S.px=null;S.cust=null;S.pxEdit=null;}if(id==='history'||id==='account'||(S.role&&S.role!=='customer'))pull();},
   filter(id){S.filter=id;},
   quote(id){S.modal={type:'quote',id};},
+  stpick(id){const X=S.st;if(!X)return;X.pick=X.pick||{};if(X.pick[id])delete X.pick[id];else X.pick[id]=true;},
+  stpickall(){const X=S.st;if(!X)return;X.pick=X.pick||{};stLines(X).all.forEach(x=>{X.pick[x.o.id]=true;});},
+  stpicknone(){const X=S.st;if(X)X.pick={};},
+  stpickone(id){const X=S.st;if(X)X.pick={[id]:true};},
   navg(id){const v=navState();v[id]=v[id]!==true;try{localStorage.setItem('mv_nav',JSON.stringify(v));}catch(_){}},
   close(){S.modal=null;},
   submit(go){
@@ -962,8 +966,8 @@ function stItems(x){
 }
 /* 保険・郵送費用(貸出時/返却時)は、サービスの行とは別の行にする(いずれも税込。サービスの行は、残りの金額) */
 function stExtras(x){
-  const k=x.k;if(k.ovr)return [];const m=1+(k.vr||0)/100,a=v=>Math.round((v||0)*m),o=[];
-  if(k.ins)o.push({name:'Bảo hiểm thiết bị / Device insurance',total:a(k.ins)});
+  const k=x.k,m=1+(k.vr||0)/100,a=v=>Math.round((v||0)*m),o=[];
+  if(k.ins&&!k.ovr)o.push({name:'Bảo hiểm thiết bị / Device insurance',total:a(k.ins)});
   if(k.sf)o.push({name:'Phí giao thiết bị / Delivery fee',total:a(k.sf)});
   if(k.sr)o.push({name:'Phí vận chuyển trả thiết bị / Return shipping fee',total:a(k.sr)});
   return o;
@@ -975,7 +979,7 @@ function stRows(x){
   return sv.concat(ex.map(e=>({extra:true,name:e.name,total:e.total})));
 }
 function saSec(D){
-  const L=D.lines.filter(x=>x.o.product==='wifi'&&cust(x.o.cust).term==='postpay');if(!L.length)return '';
+  const L=D.all.filter(x=>x.o.product==='wifi'&&cust(x.o.cust).term==='postpay');if(!L.length)return '';
   return '<div class="stack" style="gap:8px"><b class="small">利用実績(通信した日)</b><p class="muted small" style="margin:0">予定どおりでない注文だけ、期間を直してください。日を飛ばして使った場合は「+ 期間を追加」で行を分けます(例: 12/1〜12/3 と 12/5 → 4日)。入力後は「保存」(顧客確認待ち)→ お客様に確認してもらってから「確定」。</p>'+L.map(x=>actIs(x.o)?saUI(x.o):'<div class="small muted"><b class="mono">'+esc(x.o.id)+'</b> <span>月額プランを含む複数国の注文は、予定のまま計算します。</span></div>').join('')+'</div>';
 }
 /* 月次確認書 → 会社の様式(Excel)用のデータ。Wi-Fiの明細だけ。1行=1レンタル(複数国は国ごと)。金額は税抜、VATは顧客の税率 */
