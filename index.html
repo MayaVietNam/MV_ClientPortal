@@ -434,13 +434,13 @@ function calc0(o,disc){
   const dp=disc!=null?disc:(PLC?0:cust(o.cust).disc);   /* 特別価格表の価格は最終価格。顧客の割引率は重ねない */
   const dsc=sub*dp/100,net=sub-dsc;
   const insA=o.ins==='day'?INS.day*days*o.qty:o.ins==='month'?INS.month*Math.ceil(days/30)*o.qty:0;
-  const vr=vatRate(o.cust),vat=(net+insA)*vr/100;
-  return OV(o,{days:dUse,planDays:days,rate,sub,dp,dsc,net,vat,ins:insA,total:net+insA+vat,legs:LG,segs:SG,groups:GR,monthly:isM(pk),blocks:Math.ceil(dUse/30),vr});
+  const vr=vatRate(o.cust),sfA=o.product==='esim'?0:Math.max(0,Math.round(+o.sf||0)),srA=o.product==='esim'?0:Math.max(0,Math.round(+o.sr||0)),vat=(net+insA+sfA+srA)*vr/100;
+  return OV(o,{days:dUse,planDays:days,rate,sub,dp,dsc,net,vat,ins:insA,sf:sfA,sr:srA,total:net+insA+sfA+srA+vat,legs:LG,segs:SG,groups:GR,monthly:isM(pk),blocks:Math.ceil(dUse/30),vr});
 }
 /* 社内が理由つきで決めた特別価格(税込の合計)。税込合計を固定し、VATと税抜をそこから逆算する。顧客からの注文では無視される */
 function OV(o,r){
   if(o&&o.ovr&&isFinite(+o.ovr.total)&&+o.ovr.total>=0&&String(o.ovr.reason||'').trim().length>=3){
-    const T0=Math.round(+o.ovr.total),vr=r.vr||0;r.auto=r.total;r.ovr=true;r.total=T0;r.vat=T0*vr/(100+vr);r.net=T0-r.vat;r.sub=r.net;r.dsc=0;r.dp=0;r.ins=0;
+    const T0=Math.round(+o.ovr.total),vr=r.vr||0;r.auto=r.total;r.ovr=true;r.total=T0;r.vat=T0*vr/(100+vr);r.net=T0-r.vat;r.sub=r.net;r.dsc=0;r.dp=0;r.ins=0;r.sf=0;r.sr=0;
   }
   return r;
 }
@@ -456,11 +456,11 @@ function newOrderMails(o){
   const n=o.extra||o.qty;
   const L={
     vi:{h:'TIẾNG VIỆT',
-      prod:E?'eSIM '+cp.vn:'Wi-Fi '+packsTxt(o,0)+(o.ins&&o.ins!=='none'?' + '+insTxt(o,0):''),country:legBlock(o,0),
+      prod:E?'eSIM '+cp.vn:'Wi-Fi '+packsTxt(o,0)+(o.ins&&o.ins!=='none'?' + '+insTxt(o,0):'')+(o.sf||o.sr?' + phí vận chuyển':''),country:legBlock(o,0),
       del:E?'Mã QR sẽ được gửi qua email':(o.noDel?'Không cần giao (dùng thiết bị của quý khách)':'Giao '+n+' thiết bị mượn thêm đến: '+delTo(o)),
       f:['Mã đơn','Khách hàng','Sản phẩm','Quốc gia','Số lượng','Thời gian','Thiết bị đã chọn','Giao hàng','Chiết khấu','Tổng cộng (đã gồm thuế)','Số báo giá','Ghi chú']},
     en:{h:'ENGLISH',
-      prod:E?'eSIM '+cp.en:'Wi-Fi '+packsTxt(o,1)+(o.ins&&o.ins!=='none'?' + '+insTxt(o,1):''),country:legBlock(o,1),
+      prod:E?'eSIM '+cp.en:'Wi-Fi '+packsTxt(o,1)+(o.ins&&o.ins!=='none'?' + '+insTxt(o,1):'')+(o.sf||o.sr?' + shipping fee':''),country:legBlock(o,1),
       del:E?'QR code will be sent by email':(o.noDel?'No delivery (your own devices)':'Deliver '+n+' additional device(s) to: '+delTo(o)),
       f:['Order no.','Customer','Product','Country','Quantity','Period','Selected devices','Delivery','Discount','Total (incl. tax)','Quote no.','Note']}};
   const block=(g,intro,steps)=>{const l=L[g],f=l.f;
@@ -527,6 +527,7 @@ const A={
       form.blocks.forEach((b,i)=>{const m=bErr(b);if(m)err.push((form.blocks.length>1?T('Order ','Đơn ')+(i+1)+': ':'')+m);});
     }
     if(S.px?(form.email&&!/^\S+@\S+\.\S+$/.test(form.email)):!/^\S+@\S+\.\S+$/.test(form.email))err.push(T('Please enter a valid email address','Vui lòng nhập email hợp lệ'));
+    if(S.px)['sf','sr'].forEach(f=>{const v=String(S.px[f]||'').trim();if(v!==''&&!(/^\d{1,9}$/.test(v)&&+v<=1e8))err.push((f==='sf'?'郵送費用(貸出時)':'郵送費用(返却時)')+'は、0以上の整数(VND・税抜)で入力してください');});
     if(S.px&&S.px.ovr){const ot=Number(S.px.ovrTotal);if(!(S.px.ovrTotal!==''&&isFinite(ot)&&ot>=0&&Math.floor(ot)===ot))err.push('特別価格は、0以上の整数(VND・税込)で入力してください');if(String(S.px.ovrWhy||'').trim().length<3)err.push('特別価格にする理由を入力してください(3文字以上)');}
     if(S.px&&!S.pxEdit&&S.px.created&&!(/^\d{4}-\d\d-\d\d$/.test(S.px.created)&&S.px.created<=TODAY))err.unshift('注文日は、今日以前の日付にしてください');
     if(!E&&S.px){const seen={};form.blocks.forEach(b=>(b.pd||[]).forEach(id=>{if(seen[id])err.push('利用予定の端末 '+id+' が、複数の注文に入っています');seen[id]=1;}));}
@@ -549,7 +550,7 @@ const A={
       }
       if(S.px&&S.px.quote){o.asQuote=true;o.status='quoted';}
       if(S.px&&!E&&b&&b.pd&&b.pd.length)o.pd=b.pd.slice();
-      if(S.px){o.src=S.px.src||'other';if(S.px.ovr)o.ovr={total:Math.round(Number(S.px.ovrTotal)),reason:String(S.px.ovrWhy||'').trim().slice(0,200)};}
+      if(S.px){o.src=S.px.src||'other';if(S.px.ovr)o.ovr={total:Math.round(Number(S.px.ovrTotal)),reason:String(S.px.ovrWhy||'').trim().slice(0,200)};if(+S.px.sf>0)o.sf=Math.round(+S.px.sf);if(+S.px.sr>0)o.sr=Math.round(+S.px.sr);}
       DB.orders.push(o);sync('order',o);
       const c=cust(S.cust),M=newOrderMails(o);if(!o.asQuote){mail('社内(STAFF_MAILS)',M.staff.subject,M.staff.body);mail(o.email||c.email,M.cus.subject,M.cus.body);}
     });
@@ -591,6 +592,8 @@ function cleanOrder(o){
     if(o.acc==='draft'||o.acc==='sent'||o.acc==='issued'){r.acc=o.acc;r.accAt=txt(o.accAt,19);r.accBy=txt(o.accBy,40);}
     if(o.inv!=null){const iv=txt(o.inv,40).trim();if(/^[A-Za-z0-9\-_\/\.# ]{1,40}$/.test(iv))r.inv=iv;}
     if(o.ag!=null){const g=txt(o.ag,30);if(/^[A-Za-z0-9][A-Za-z0-9_-]{1,29}$/.test(g))r.ag=g;}if(o.cmO!=null&&o.cmO!==''&&isFinite(+o.cmO)&&+o.cmO>=0)r.cmO=Math.floor(+o.cmO);if(o.cmN!=null)r.cmN=txt(o.cmN,100);if(/^\d{4}-\d{2}-\d{2}$/.test(String(o.cmP||''))){r.cmP=o.cmP;r.cmPA=Math.max(0,Math.floor(+o.cmPA||0));}if(o.rn==='cont'||o.rn==='stop'){r.rn=o.rn;r.rnAt=txt(o.rnAt,19);if(o.rnTo)r.rnTo=txt(o.rnTo,30);}if(o.rnFrom)r.rnFrom=txt(o.rnFrom,30);
+    if(o.sf!=null){const v=Number(o.sf);if(!(isFinite(v)&&v>=0&&v<=1e8&&Math.floor(v)===v))return null;if(v>0)r.sf=v;}
+    if(o.sr!=null){const v=Number(o.sr);if(!(isFinite(v)&&v>=0&&v<=1e8&&Math.floor(v)===v))return null;if(v>0)r.sr=v;}
     if(o.src!=null)r.src=['zalo','phone','email','other'].indexOf(o.src)>=0?o.src:'other';
     if(o.ovr!=null){const ot=Number(o.ovr.total),ow=txt(o.ovr.reason,200).trim();if(!(isFinite(ot)&&ot>=0&&ot<=1e10&&Math.floor(ot)===ot)||ow.length<3)return null;r.ovr={total:ot,reason:ow};}
     if(o.pick!=null){if(!Array.isArray(o.pick)||o.pick.length>50||o.pick.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pick=o.pick.slice();}
@@ -740,7 +743,7 @@ function estW(el){
     if(!b.start||!(q>=1)||b.end<b.start)return {ok:false,html:'<span class="muted">'+T('Enter dates and quantity to see an estimate','Nhập ngày và số lượng để xem giá tạm tính')+'</span>'};
     const o=bObj(b);if(b.legs.length&&!o.legs)return {ok:false,html:'<span class="muted">'+legsErr(bLegs(b))+'</span>'};const k=calc(o);
     const dl='<dl>'+(k.legs?k.legs.map((l,i)=>'<dt>'+(i+1)+'. '+esc(cname(l.country))+' '+packLblT(l.pack)+'<br><span class="muted small">'+mdr(l.start)+'–'+mdr(l.end)+'</span></dt><dd>'+(l.monthly?l.blocks+' × '+vnd(l.rate):l.days+' × '+vnd(l.rate))+'</dd>').join('')+'<dt>'+T('Days (total)','Tổng số ngày')+'</dt><dd>'+k.days+'</dd>':(k.monthly?'<dt>'+T('Monthly price (per device, per 30 days, excl. VAT)','Đơn giá tháng (mỗi thiết bị/30 ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days / 30-day blocks','Số ngày / số kỳ 30 ngày')+'</dt><dd>'+k.days+' / '+k.blocks+'</dd>':'<dt>'+T('Unit price (per device, per day, excl. VAT)','Đơn giá (mỗi thiết bị/ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days','Số ngày')+'</dt><dd>'+k.days+'</dd>'))+
-      '<dt>'+T('Devices','Số thiết bị')+'</dt><dd>'+q+'</dd><dt>'+T('Subtotal','Tạm tính')+'</dt><dd>'+vnd(k.sub)+'</dd><dt>'+T('Your discount ','Chiết khấu của bạn ')+k.dp+'%</dt><dd>-'+vnd(k.dsc)+'</dd>'+(k.ins?'<dt>'+T('Insurance ','Bảo hiểm ')+'('+(o.ins==='day'?T('per day','theo ngày'):T('per month','theo tháng'))+')</dt><dd>'+vnd(k.ins)+'</dd>':'')+'<dt>VAT '+(k.vr===0?T('(exempt) ','(miễn thuế) '):'')+k.vr+'%</dt><dd>'+vnd(k.vat)+'</dd><dt class="tot">'+T('Total (incl. tax)','Tổng cộng (đã gồm thuế)')+'</dt><dd class="tot">'+vnd(k.total)+'</dd></dl>';
+      '<dt>'+T('Devices','Số thiết bị')+'</dt><dd>'+q+'</dd><dt>'+T('Subtotal','Tạm tính')+'</dt><dd>'+vnd(k.sub)+'</dd><dt>'+T('Your discount ','Chiết khấu của bạn ')+k.dp+'%</dt><dd>-'+vnd(k.dsc)+'</dd>'+(k.ins?'<dt>'+T('Insurance ','Bảo hiểm ')+'('+(o.ins==='day'?T('per day','theo ngày'):T('per month','theo tháng'))+')</dt><dd>'+vnd(k.ins)+'</dd>':'')+(k.sf?'<dt>'+T('Delivery fee','Phí giao thiết bị')+'</dt><dd>'+vnd(k.sf)+'</dd>':'')+(k.sr?'<dt>'+T('Return shipping fee','Phí vận chuyển trả thiết bị')+'</dt><dd>'+vnd(k.sr)+'</dd>':'')+'<dt>VAT '+(k.vr===0?T('(exempt) ','(miễn thuế) '):'')+k.vr+'%</dt><dd>'+vnd(k.vat)+'</dd><dt class="tot">'+T('Total (incl. tax)','Tổng cộng (đã gồm thuế)')+'</dt><dd class="tot">'+vnd(k.total)+'</dd></dl>';
     return {ok:true,total:k.total,html:dl};
   };
   const R=form.blocks.map(one),n=R.length;
@@ -757,7 +760,7 @@ function est(){
   if(!form.start||!(wq()>=1)||(!E&&form.end<form.start)){el.innerHTML='<span class="muted">'+T('Enter dates and quantity to see an estimate','Nhập ngày và số lượng để xem giá tạm tính')+'</span>';return;}
   const k=calc(o);
   const head=E?'<dt>'+T('Package','Gói cước')+'</dt><dd>'+pname(k.plan)+'</dd><dt>'+T('Corporate price (per eSIM, incl. VAT)','Giá doanh nghiệp (mỗi eSIM, đã gồm VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Quantity','Số lượng')+'</dt><dd>'+form.qty+'</dd>':(k.legs?k.legs.map((l,i)=>'<dt>'+(i+1)+'. '+esc(cname(l.country))+' '+packLblT(l.pack)+'<br><span class="muted small">'+mdr(l.start)+'–'+mdr(l.end)+'</span></dt><dd>'+(l.monthly?l.blocks+' × '+vnd(l.rate):l.days+' × '+vnd(l.rate))+'</dd>').join('')+'<dt>'+T('Days (total)','Tổng số ngày')+'</dt><dd>'+k.days+'</dd>':(k.monthly?'<dt>'+T('Monthly price (per device, per 30 days, excl. VAT)','Đơn giá tháng (mỗi thiết bị/30 ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days / 30-day blocks','Số ngày / số kỳ 30 ngày')+'</dt><dd>'+k.days+' / '+k.blocks+'</dd>':'<dt>'+T('Unit price (per device, per day, excl. VAT)','Đơn giá (mỗi thiết bị/ngày, chưa VAT)')+'</dt><dd>'+vnd(k.rate)+'</dd><dt>'+T('Days','Số ngày')+'</dt><dd>'+k.days+'</dd>'));
-  el.innerHTML='<dl>'+head+'<dt>'+(E?T('Subtotal (excl. VAT)','Tạm tính (chưa VAT)'):T('Subtotal','Tạm tính'))+'</dt><dd>'+vnd(E?Math.round(k.net):k.sub)+'</dd>'+(E?'':'<dt>'+T('Your discount ','Chiết khấu của bạn ')+k.dp+'%</dt><dd>-'+vnd(k.dsc)+'</dd>')+(k.ins?'<dt>'+T('Insurance ','Bảo hiểm ')+'('+(o.ins==='day'?T('per day','theo ngày'):T('per month','theo tháng'))+')</dt><dd>'+vnd(k.ins)+'</dd>':'')+'<dt>VAT '+(k.vr===0?T('(exempt) ','(miễn thuế) '):'')+k.vr+'%</dt><dd>'+vnd(E?(k.vr===10?k.total-Math.round(k.net):Math.round(k.vat)):k.vat)+'</dd>'+'<dt class="tot">'+T('Total (incl. tax)','Tổng cộng (đã gồm thuế)')+'</dt><dd class="tot">'+vnd(k.total)+'</dd></dl>';
+  el.innerHTML='<dl>'+head+'<dt>'+(E?T('Subtotal (excl. VAT)','Tạm tính (chưa VAT)'):T('Subtotal','Tạm tính'))+'</dt><dd>'+vnd(E?Math.round(k.net):k.sub)+'</dd>'+(E?'':'<dt>'+T('Your discount ','Chiết khấu của bạn ')+k.dp+'%</dt><dd>-'+vnd(k.dsc)+'</dd>')+(k.ins?'<dt>'+T('Insurance ','Bảo hiểm ')+'('+(o.ins==='day'?T('per day','theo ngày'):T('per month','theo tháng'))+')</dt><dd>'+vnd(k.ins)+'</dd>':'')+(k.sf?'<dt>'+T('Delivery fee','Phí giao thiết bị')+'</dt><dd>'+vnd(k.sf)+'</dd>':'')+(k.sr?'<dt>'+T('Return shipping fee','Phí vận chuyển trả thiết bị')+'</dt><dd>'+vnd(k.sr)+'</dd>':'')+'<dt>VAT '+(k.vr===0?T('(exempt) ','(miễn thuế) '):'')+k.vr+'%</dt><dd>'+vnd(E?(k.vr===10?k.total-Math.round(k.net):Math.round(k.vat)):k.vat)+'</dd>'+'<dt class="tot">'+T('Total (incl. tax)','Tổng cộng (đã gồm thuế)')+'</dt><dd class="tot">'+vnd(k.total)+'</dd></dl>';
 }
 const stp=(n,t)=>'<div style="font-weight:700;margin-top:6px">'+n+'. '+t+'</div>';
 function legsUI(){
@@ -957,9 +960,19 @@ function stItems(x){
   if(!(o.ar&&o.ar.length&&o.product==='wifi'&&!k.monthly&&!k.ovr&&!k.legs&&k.days>0))return [{from:o.start,to:o.end,days:k.days,w:1}];
   return o.ar.slice().sort((a,b)=>a[0]<b[0]?-1:1).map(r=>({from:r[0],to:r[1],days:diff(r[0],r[1])+1,w:diff(r[0],r[1])+1}));
 }
+/* 保険・郵送費用(貸出時/返却時)は、サービスの行とは別の行にする(いずれも税込。サービスの行は、残りの金額) */
+function stExtras(x){
+  const k=x.k;if(k.ovr)return [];const m=1+(k.vr||0)/100,a=v=>Math.round((v||0)*m),o=[];
+  if(k.ins)o.push({name:'Bảo hiểm thiết bị / Device insurance',total:a(k.ins)});
+  if(k.sf)o.push({name:'Phí giao thiết bị / Delivery fee',total:a(k.sf)});
+  if(k.sr)o.push({name:'Phí vận chuyển trả thiết bị / Return shipping fee',total:a(k.sr)});
+  return o;
+}
 function stRows(x){
+  const ex=stExtras(x),exT=ex.reduce((a,r)=>a+r.total,0),T=Math.round(x.k.total)-exT;
   const it=stItems(x),W=it.reduce((a,r)=>a+r.w,0)||1;let acc=0;
-  return it.map((r,i)=>{const t=i<it.length-1?Math.round(x.k.total*r.w/W):x.k.total-acc;acc+=t;return Object.assign({},r,{total:t});});
+  const sv=it.map((r,i)=>{const t=i<it.length-1?Math.round(T*r.w/W):T-acc;acc+=t;return Object.assign({},r,{total:t});});
+  return sv.concat(ex.map(e=>({extra:true,name:e.name,total:e.total})));
 }
 function saSec(D){
   const L=D.lines.filter(x=>x.o.product==='wifi'&&cust(x.o.cust).term==='postpay');if(!L.length)return '';
@@ -991,8 +1004,20 @@ function saUI(o){
   const rowsH=rs.map((r,i)=>'<div class="tools" style="margin:0;gap:6px"><input type="date" data-sa="'+o.id+'|'+i+'|0" value="'+esc(r[0])+'" aria-label="開始日"'+(can&&!lock?'':' disabled')+'><span>〜</span><input type="date" data-sa="'+o.id+'|'+i+'|1" value="'+esc(r[1])+'" aria-label="終了日"'+(can&&!lock?'':' disabled')+'>'+(can&&!lock&&rs.length>1?'<button class="sm" data-a="saDel" data-id="'+o.id+'|'+i+'">削除</button>':'')+'</div>').join('');
   const btns=!can?'':lock?'<span class="small muted">請求書発行済み(変更不可)</span>':'<button class="sm" data-a="saAdd" data-id="'+o.id+'">+ 期間を追加</button> <button class="sm" data-a="saPlan" data-id="'+o.id+'">予定の期間に戻して入力</button> <button class="sm" data-a="saDraft" data-id="'+o.id+'">保存(顧客確認待ち)</button> <button class="sm pri" data-a="saOk" data-id="'+o.id+'">確定</button>'+(o.ad!=null?' <button class="sm" data-a="saClr" data-id="'+o.id+'">予定に戻す</button>':'');
   return '<div style="border:1px solid var(--line,#d9deea);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div class="tools" style="margin:0"><b class="mono">'+esc(o.id)+'</b><span>'+esc(legsOf(o).map(l=>cj(l.country)).filter((v,i,x)=>x.indexOf(v)===i).join(' + '))+' / '+o.qty+'台</span><span class="muted small">予定 '+esc(o.start)+' 〜 '+esc(o.end)+'('+(k.planDays||k.days)+'日)</span><span class="pill '+l[1]+'">'+l[0]+'</span></div>'+rowsH+
-    '<div class="small"><span>通信した日数</span>: <b id="sad-'+o.id+'">'+c.days+'</b> <span>日</span> <span id="sae-'+o.id+'" style="color:#b42318">'+esc(c.err)+'</span></div>'+sdUI(o,can,lock,c.days)+'<div class="tools" style="margin:0">'+btns+'</div></div>';
+    '<div class="small"><span>通信した日数</span>: <b id="sad-'+o.id+'">'+c.days+'</b> <span>日</span> <span id="sae-'+o.id+'" style="color:#b42318">'+esc(c.err)+'</span></div>'+sdUI(o,can,lock,c.days)+shipUI(o,can,lock)+'<div class="tools" style="margin:0">'+btns+'</div></div>';
 }
+/* 郵送費用(貸出時・返却時。税抜VND)。確認書に別の行で出る */
+function shipUI(o,can,lock){
+  if(o.product==='esim')return '';const ed=can&&!lock,f=(k,l)=>'<div><label for="sh-'+k+'-'+o.id+'" class="small">'+l+'</label><input id="sh-'+k+'-'+o.id+'" type="number" min="0" step="1" style="max-width:150px" value="'+esc(o[k]||'')+'"'+(ed?'':' disabled')+' placeholder="0"></div>';
+  return '<div style="border-top:1px dashed var(--line,#d9deea);padding-top:8px"><div class="small"><b>郵送費用</b> <span class="muted">(税抜・VND。VATを加えて確認書に別の行で出ます)</span></div><div class="tools" style="margin:4px 0 0;align-items:flex-end">'+f('sf','貸出時')+f('sr','返却時')+(ed?'<button class="sm" data-a="shipSave" data-id="'+o.id+'">郵送費用を保存</button>':'')+'</div></div>';
+}
+A.shipSave=id=>{
+  const o=ord(id);if(!o||S.busy)return;const g=k=>{const e=document.getElementById('sh-'+k+'-'+id);return e?String(e.value).trim():'';};
+  const sf=g('sf'),sr=g('sr');for(const v of [sf,sr])if(v!==''&&!(/^\d{1,9}$/.test(v)&&+v<=1e8)){toast('郵送費用は、0以上の整数(VND・税抜)で入力してください');return;}
+  S.busy=true;adminCall({type:'shipset',orderId:id,sf:sf===''?0:+sf,sr:sr===''?0:+sr}).then(j=>{S.busy=false;
+    if(j&&j.ok){if(+sf>0)o.sf=+sf;else delete o.sf;if(+sr>0)o.sr=+sr;else delete o.sr;toast('郵送費用を保存しました');render();}
+    else toast(({locked:'請求書発行済みのため変更できません',status:'この状態の注文には入力できません',ship:'郵送費用の形式が正しくありません'})[j&&j.error]||'保存できませんでした');});
+};
 /* 端末ごとの期間。上の期間を全端末の初期値にして、ずれた端末だけ直す */
 function sdGet(o){const X=S.st;X.dd=X.dd||{};if(!X.dd[o.id]){const d={};Object.keys(o.dr||{}).forEach(k=>{d[k]=o.dr[k].map(r=>[r[0],r[1]]);});X.dd[o.id]=d;}return X.dd[o.id];}
 function sdLive(o,dev){const r=sdGet(o)[dev],c=r?saCheck(r):{days:0,err:''},a=document.getElementById('sdd-'+o.id+'-'+dev),b=document.getElementById('sde-'+o.id+'-'+dev);if(a)a.textContent=c.days;if(b)b.textContent=c.err;}
