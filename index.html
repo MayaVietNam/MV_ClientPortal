@@ -354,8 +354,11 @@ const ctFind=(v,L)=>{v=String(v||'').trim().toLowerCase();if(!v)return null;retu
 const ctIn=(attrs,cur,e)=>'<input '+attrs+' data-ctl="'+(e?'e':'w')+'" list="ctdl-'+(e?'e':'w')+'" value="'+esc(ctLabel(cur))+'" placeholder="'+esc(T('Type to search a country','Gõ để tìm quốc gia'))+'" autocomplete="off" aria-label="'+esc(T('Destination','Quốc gia sử dụng'))+'">';
 const ctDl=()=>'<datalist id="ctdl-w">'+CTL().map(c=>'<option value="'+esc(ctLabel(c))+'">').join('')+'</datalist><datalist id="ctdl-e">'+ESC().map(c=>'<option value="'+esc(ctLabel(c))+'">').join('')+'</datalist>';
 /* 注文日(代理入力だけ過去日OK)と、利用予定の端末(在庫から) */
-const ordDate=()=>{const c=S.px&&!S.pxEdit&&S.px.created;return /^\d{4}-\d\d-\d\d$/.test(c||'')&&c<=TODAY?c:TODAY;};
-const minStart=()=>S.px&&!S.pxEdit?ordDate():TODAY;
+const crX=()=>{const c=S.px&&!S.pxEdit&&S.px.created;return /^\d{4}-\d\d-\d\d$/.test(c||'')&&c<=TODAY?c:'';};
+const firstStart=()=>{const a=(form.product==='esim'?[form.start]:(form.blocks||[]).flatMap(b=>[b.start].concat(((b.legs)||[]).map(l=>l&&l.start)))).filter(x=>/^\d{4}-\d\d-\d\d$/.test(x||''));return a.sort()[0]||'';};
+/* 注文日: 代理入力で入力した日付。空欄のときは、利用開始日が過去ならその日(過去の注文をそのまま入力できる)、そうでなければ今日 */
+const ordDate=()=>{const c=crX();if(c)return c;if(S.px&&!S.pxEdit){const e=firstStart();if(e&&e<TODAY)return e;}return TODAY;};
+const minStart=()=>S.px&&!S.pxEdit?(crX()||'0000-01-01'):TODAY;
 const stockDevs=()=>DB.devices.filter(d=>d.rs!==undefined?(d.rs==='stock'&&!d.holder&&!/customer/i.test(d.loc||'')):d.state==='stock');
 const pdTaken=()=>{const m={};DB.orders.forEach(o=>{if(o.id===S.pxEdit||!o.pd||!['pending','approved','delivery','using','onsite'].includes(o.status))return;o.pd.forEach(id=>{m[id]=o.id;});});return m;};
 function newBlock(){return {pd:[],country:'JP',pack:'5GB',start:day(3),end:day(7),sel:[],users:{},extra:0,ins:'none',note:'',addr:'',rname:'',rphone:'',qty:1,legs:[]};}
@@ -384,7 +387,7 @@ const legTxt=(o,f)=>{const L=legsOf(o);return L.map(l=>f(l.country)+(L.length>1?
 const packsTxt=(o,g)=>[...new Set(legsOf(o).map(l=>packLbl(l.pack,g===undefined?1:g)))].join(' / ');
 function buildLegs(){return form.legs.length?[{country:form.country,pack:form.pack,start:form.start,end:form.end}].concat(form.legs.map(l=>({country:l.country,pack:l.pack,start:l.start,end:l.end}))):null;}
 function legsSpan(L){const a=L.map(l=>l.start).sort(),b=L.map(l=>l.end).sort();return {start:a[0],end:b[b.length-1]};}
-function legsErr(L){for(let i=0;i<L.length;i++){const l=L[i];if(!l.country||!l.pack||!l.start||!l.end||l.end<l.start)return T('Country '+(i+1)+': please check the dates','Quốc gia '+(i+1)+': vui lòng kiểm tra ngày');if(l.start<TODAY)return T('Country '+(i+1)+': start date must be today or later','Quốc gia '+(i+1)+': ngày bắt đầu phải từ hôm nay trở đi');}return '';}
+function legsErr(L){for(let i=0;i<L.length;i++){const l=L[i];if(!l.country||!l.pack||!l.start||!l.end||l.end<l.start)return T('Country '+(i+1)+': please check the dates','Quốc gia '+(i+1)+': vui lòng kiểm tra ngày');if(l.start<minStart()&&!S.pxEdit)return T('Country '+(i+1)+': start date must be today or later','Quốc gia '+(i+1)+': ngày bắt đầu phải từ hôm nay trở đi');}return '';}
 function legCalc(o){const L=legsOf(o).map(l=>Object.assign({},l,{rate:packPrice(l.country,l.pack),days:0,monthly:isM(l.pack)})),m=new Map();
   L.forEach(l=>{if(l.monthly){l.days=Math.max(1,diff(l.start,l.end)+1);l.blocks=Math.ceil(l.days/30);}});
   L.forEach((l,i)=>{if(l.monthly)return;let d=l.start,n=0;while(d<=l.end&&n++<400){const c=m.get(d);if(c===undefined||l.rate>L[c].rate)m.set(d,i);d=add(d,1);}});
@@ -399,13 +402,16 @@ const add=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);retur
 const qu=o=>o.product==='esim'?'枚':'台';
 const planLabel=o=>findPlan(o.plan).ja;
 /* 後払いの利用実績(複数国の注文): 実際に通信した日を、その日が入る国の期間に当てはめる(重なる日は高いほう、どの期間にも入らない日は直前の国)。連続する同じ国ごとに1つの区間にする */
-function actSegs(o,LG){
+function actSegs(o,LG,ars){
   const ord=LG.map((l,i)=>i).sort((a,b)=>LG[a].start<LG[b].start?-1:LG[a].start>LG[b].start?1:0);
   const pick=d=>{let b=-1;LG.forEach((l,i)=>{if(d>=l.start&&d<=l.end&&(b<0||l.rate>LG[b].rate))b=i;});if(b>=0)return b;let c=ord[0];ord.forEach(i=>{if(LG[i].start<=d)c=i;});return c;};
-  const out=[];const rs=o.ar.map(r=>[String(r[0]),String(r[1])]).sort((a,b)=>a[0]<b[0]?-1:1);
+  const out=[];const rs=(ars||o.ar).map(r=>[String(r[0]),String(r[1])]).sort((a,b)=>a[0]<b[0]?-1:1);
   rs.forEach(r=>{let d=r[0],n=0,cur=null;while(d<=r[1]&&n++<400){const i=pick(d);if(cur&&cur.i===i){cur.end=d;cur.days++;}else{cur={i,start:d,end:d,days:1};out.push(cur);}d=add(d,1);}});
   return out.map(g=>({country:LG[g.i].country,pack:LG[g.i].pack,rate:LG[g.i].rate,start:g.start,end:g.end,days:g.days}));
 }
+/* 端末ごとの利用実績。注文の期間(ar)を全端末の初期値とし、期間がずれた端末だけ o.dr={端末ID:[[開始,終了],…]} で上書きする。台数は変えない(上書きした端末ぶんだけ、その端末の日数で計算) */
+const devsOf=o=>(o.devs&&o.devs.length)?o.devs:(o.pd||[]);
+function drList(o){if(!o.dr||typeof o.dr!=='object'||Array.isArray(o.dr)||o.ad==null||!Array.isArray(o.ar)||!o.ar.length)return [];return Object.keys(o.dr).filter(id=>Array.isArray(o.dr[id])&&o.dr[id].length>0&&o.dr[id].length<=20).slice(0,Math.max(0,+o.qty||0)).map(id=>[id,o.dr[id].map(r=>[String(r[0]),String(r[1])]).sort((a,b)=>a[0]<b[0]?-1:1)]);}
 function calc(o,disc){const _p=PLC;PLC=plOf(o.cust);try{return calc0(o,disc);}finally{PLC=_p;}}
 function calc0(o,disc){
   if(o.product==='esim'){const pl=findPlan(o.plan);const rate=epb(pl)||pl.pb;const sub=rate*o.qty;const dp=0;const dsc=sub*dp/100,t0=sub-dsc,net=t0/1.1,vr=vatRate(o.cust),vat=vr===10?t0-net:net*vr/100,total=vr===10?t0:net+vat;return OV(o,{days:pl.days,rate,list:pl.list,listSub:pl.list*o.qty,sub,dp,dsc,net,vat,total,plan:pl,vr});}
@@ -414,12 +420,22 @@ function calc0(o,disc){
   const pk=o.pack||defPack(o.country);
   const rate=packPrice(o.country,pk);
   const adOn=!LG&&o.ad!=null&&isFinite(+o.ad)&&+o.ad>=0&&+o.ad<=999,SG=(LG&&o.ad!=null&&Array.isArray(o.ar)&&o.ar.length&&o.ar.length<=20&&!LG.some(l=>l.monthly))?actSegs(o,LG):null,dUse=SG?SG.reduce((a,g)=>a+g.days,0):adOn?Math.floor(+o.ad):days;   /* 後払い: 実際に通信した日数(確認後)。保険は予定の期間のまま */
-  const sub=SG?SG.reduce((a,g)=>a+g.rate*g.days,0)*o.qty:LG?LG.reduce((a,l)=>a+legAmt(l),0)*o.qty:(isM(pk)?rate*Math.ceil(dUse/30)*o.qty:rate*o.qty*dUse);
+  let sub=SG?SG.reduce((a,g)=>a+g.rate*g.days,0)*o.qty:LG?LG.reduce((a,l)=>a+legAmt(l),0)*o.qty:(isM(pk)?rate*Math.ceil(dUse/30)*o.qty:rate*o.qty*dUse);
+  let GR=null;
+  if(!o.ovr&&(SG||adOn)){const dl=drList(o);if(dl.length){
+    const dd=rs=>rs.reduce((a,r)=>a+diff(r[0],r[1])+1,0),mk=(ids,qty,rs)=>{const sg=SG?actSegs(o,LG,rs):null,d=sg?sg.reduce((a,g)=>a+g.days,0):dd(rs),u=sg?sg.reduce((a,g)=>a+g.rate*g.days,0):(isM(pk)?rate*Math.ceil(d/30):rate*d);return {ids,qty,rs,days:d,unit:u,segs:sg};};
+    const by={};dl.forEach(([id,rs])=>{const key=JSON.stringify(rs);(by[key]=by[key]||{ids:[],rs}).ids.push(id);});
+    const ovIds=dl.map(x=>x[0]),n=ovIds.length;GR=[];
+    const baseIds=devsOf(o).filter(id=>ovIds.indexOf(id)<0);
+    if(o.qty-n>0)GR.push(mk(baseIds,o.qty-n,o.ar.map(r=>[String(r[0]),String(r[1])]).sort((a,b)=>a[0]<b[0]?-1:1)));
+    Object.keys(by).forEach(key=>GR.push(mk(by[key].ids,by[key].ids.length,by[key].rs)));
+    sub=GR.reduce((a,g)=>a+g.unit*g.qty,0);
+  }}
   const dp=disc!=null?disc:(PLC?0:cust(o.cust).disc);   /* 特別価格表の価格は最終価格。顧客の割引率は重ねない */
   const dsc=sub*dp/100,net=sub-dsc;
   const insA=o.ins==='day'?INS.day*days*o.qty:o.ins==='month'?INS.month*Math.ceil(days/30)*o.qty:0;
   const vr=vatRate(o.cust),vat=(net+insA)*vr/100;
-  return OV(o,{days:dUse,planDays:days,rate,sub,dp,dsc,net,vat,ins:insA,total:net+insA+vat,legs:LG,segs:SG,monthly:isM(pk),blocks:Math.ceil(dUse/30),vr});
+  return OV(o,{days:dUse,planDays:days,rate,sub,dp,dsc,net,vat,ins:insA,total:net+insA+vat,legs:LG,segs:SG,groups:GR,monthly:isM(pk),blocks:Math.ceil(dUse/30),vr});
 }
 /* 社内が理由つきで決めた特別価格(税込の合計)。税込合計を固定し、VATと税抜をそこから逆算する。顧客からの注文では無視される */
 function OV(o,r){
@@ -579,7 +595,8 @@ function cleanOrder(o){
     if(o.ovr!=null){const ot=Number(o.ovr.total),ow=txt(o.ovr.reason,200).trim();if(!(isFinite(ot)&&ot>=0&&ot<=1e10&&Math.floor(ot)===ot)||ow.length<3)return null;r.ovr={total:ot,reason:ow};}
     if(o.pick!=null){if(!Array.isArray(o.pick)||o.pick.length>50||o.pick.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pick=o.pick.slice();}
     if(o.pd!=null){if(!Array.isArray(o.pd)||o.pd.length>50||o.pd.some(x=>typeof x!=='string'||!RE_DEV.test(x)))return null;r.pd=o.pd.slice();}
-    if(o.ad!=null&&(o.as==='draft'||o.as==='ok')){const a=int(o.ad,999);if(a===null)return null;if(Array.isArray(o.ar)&&o.ar.length<=20&&o.ar.every(x=>Array.isArray(x)&&x.length===2&&validD(x[0])&&validD(x[1])))r.ar=o.ar.map(x=>[x[0],x[1]]);r.ad=a;r.as=o.as;r.asAt=txt(o.asAt,19);r.asBy=txt(o.asBy,40);}
+    if(o.ad!=null&&(o.as==='draft'||o.as==='ok')){const a=int(o.ad,999);if(a===null)return null;if(Array.isArray(o.ar)&&o.ar.length<=20&&o.ar.every(x=>Array.isArray(x)&&x.length===2&&validD(x[0])&&validD(x[1])))r.ar=o.ar.map(x=>[x[0],x[1]]);r.ad=a;r.as=o.as;r.asAt=txt(o.asAt,19);r.asBy=txt(o.asBy,40);
+      if(o.dr&&typeof o.dr==='object'&&!Array.isArray(o.dr)){const ks=Object.keys(o.dr);if(ks.length<=50&&ks.every(k=>RE_DEV.test(k)&&Array.isArray(o.dr[k])&&o.dr[k].length<=20&&o.dr[k].every(x=>Array.isArray(x)&&x.length===2&&validD(x[0])&&validD(x[1])))){r.dr={};ks.forEach(k=>{r.dr[k]=o.dr[k].map(x=>[x[0],x[1]]);});}}}
     if(o.users!=null){if(typeof o.users!=='object'||Array.isArray(o.users))return null;r.users={};for(const k in o.users){if(!RE_DEV.test(k))return null;r.users[k]=txt(o.users[k],60);}}
     if(o.legs!=null){if(!Array.isArray(o.legs)||o.legs.length>10)return null;r.legs=[];for(const l of o.legs){if(!l||!code(l.country)||!code(l.pack)||!date(l.start)||!date(l.end))return null;r.legs.push({country:l.country,pack:l.pack,start:l.start,end:l.end});}}
     return r;
@@ -621,6 +638,7 @@ document.addEventListener('input',e=>{
   let el=e.target;
   if(el.dataset&&el.dataset.ctl!==undefined){const c=ctFind(el.value,el.dataset.ctl==='e'?ESC():CTL());if(!c)return;el={dataset:Object.assign({},el.dataset),value:c,type:'text'};}
   if(el.dataset.stm!==undefined&&S.st){const k=el.dataset.stm;if(k==='who'){S.st.who=el.value.slice(0,60);try{localStorage.setItem('mv_who',S.st.who);}catch(_){}return;}if(k==='cust'||k==='month'){S.st[k]=el.value;render();}else{const m=k.match(/^adj([LA]):(\d+)$/);if(m&&S.st.adj[+m[2]])S.st.adj[+m[2]][m[1]==='L'?'l':'a']=el.value;}return;}
+  if(el.dataset.sd!==undefined){const a=el.dataset.sd.split('|'),o=ord(a[0]),r=o&&sdGet(o)[a[1]];if(r&&r[+a[2]]){r[+a[2]][+a[3]]=el.value;sdLive(o,a[1]);}return;}
   if(el.dataset.sa!==undefined){const a=el.dataset.sa.split('|'),o=ord(a[0]);if(o){saGet(o)[+a[1]][+a[2]]=el.value;saLive(o);}return;}
   if(el.dataset.pl!==undefined){PL[el.dataset.pl]=el.value;render();if(el.dataset.pl==='q'){const n=document.getElementById('plq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}return;}
   if(el.dataset.q!==undefined){S.q=el.value;render();const n=document.getElementById('q');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}return;}
@@ -902,7 +920,7 @@ function markBad(){
   try{
     const q=id=>document.getElementById(id),bad=(el,on)=>{if(el)el.classList.toggle('fbad',!!on);},sub=!!S.badOn;
     (form.blocks||[]).forEach((b,i)=>{
-      bad(q('b'+i+'-start'),(b.start&&b.start<TODAY)||(sub&&!b.start));
+      bad(q('b'+i+'-start'),(b.start&&b.start<minStart()&&!S.pxEdit)||(sub&&!b.start));
       bad(q('b'+i+'-end'),(b.end&&b.start&&b.end<b.start)||(sub&&!b.end));
       if(needDel(b)){bad(q('b'+i+'-addr'),sub&&!String(b.addr||'').trim());bad(q('b'+i+'-rname'),sub&&!String(b.rname||'').trim());bad(q('b'+i+'-rphone'),(b.rphone&&String(b.rphone).replace(/\D/g,'').length<8)||(sub&&!b.rphone));}
     });
@@ -927,12 +945,21 @@ function devLineC(o){
 const ST_OK=['approved','delivery','using','onsite','completed','returned','issued'];
 /* スクリーンショットを読み込み、幅1400pxまで縮小したJPEGにして持つ(画面を閉じるまで。月次確認書の表の下に入る) */
 /* 明細の行: 利用実績の期間が複数ある日額プランは、期間ごとに行を分ける(金額は日数で按分し、端数は最後の行で合わせる)。月額プラン・特別価格は1行 */
-function stRows(x){
+/* 確認書の明細行(HTML・PDF)。端末ごとに期間が違う注文は、同じ期間の端末ごとに行を分ける。合計(税込)は、金額の重みで按分して端数を最後の行で合わせる */
+function stItems(x){
   const o=x.o,k=x.k;
-  if(k.segs&&!k.ovr){const W=k.segs.reduce((a,g)=>a+g.rate*g.days,0)||1;let acc=0;return k.segs.map((g,i)=>{const t=i<k.segs.length-1?Math.round(k.total*g.rate*g.days/W):k.total-acc;acc+=t;return {from:g.start,to:g.end,days:g.days,total:t};});}
-  if(!(o.ar&&o.ar.length&&o.product==='wifi'&&!k.monthly&&!k.ovr&&!k.legs&&k.days>0))return [{from:o.start,to:o.end,days:k.days,total:k.total}];
-  const rs=o.ar.slice().sort((a,b)=>a[0]<b[0]?-1:1);let acc=0;
-  return rs.map((r,i)=>{const d=diff(r[0],r[1])+1,t=i<rs.length-1?Math.round(k.total*d/k.days):k.total-acc;acc+=t;return {from:r[0],to:r[1],days:d,total:t};});
+  if(k.groups&&!k.ovr){const it=[];k.groups.forEach(g=>{
+    if(g.segs)g.segs.forEach(s=>it.push({from:s.start,to:s.end,days:s.days,qty:g.qty,dev:g.ids.join(', '),w:g.qty*s.rate*s.days,country:s.country,rate:s.rate}));
+    else if(!k.monthly)g.rs.forEach(r=>{const d=diff(r[0],r[1])+1;it.push({from:r[0],to:r[1],days:d,qty:g.qty,dev:g.ids.join(', '),w:g.qty*k.rate*d});});
+    else it.push({from:g.rs[0][0],to:g.rs[g.rs.length-1][1],days:g.days,qty:g.qty,dev:g.ids.join(', '),w:g.qty*g.unit});});
+    return it;}
+  if(k.segs&&!k.ovr)return k.segs.map(g=>({from:g.start,to:g.end,days:g.days,w:g.rate*g.days}));
+  if(!(o.ar&&o.ar.length&&o.product==='wifi'&&!k.monthly&&!k.ovr&&!k.legs&&k.days>0))return [{from:o.start,to:o.end,days:k.days,w:1}];
+  return o.ar.slice().sort((a,b)=>a[0]<b[0]?-1:1).map(r=>({from:r[0],to:r[1],days:diff(r[0],r[1])+1,w:diff(r[0],r[1])+1}));
+}
+function stRows(x){
+  const it=stItems(x),W=it.reduce((a,r)=>a+r.w,0)||1;let acc=0;
+  return it.map((r,i)=>{const t=i<it.length-1?Math.round(x.k.total*r.w/W):x.k.total-acc;acc+=t;return Object.assign({},r,{total:t});});
 }
 function saSec(D){
   const L=D.lines.filter(x=>x.o.product==='wifi'&&cust(x.o.cust).term==='postpay');if(!L.length)return '';
@@ -964,9 +991,22 @@ function saUI(o){
   const rowsH=rs.map((r,i)=>'<div class="tools" style="margin:0;gap:6px"><input type="date" data-sa="'+o.id+'|'+i+'|0" value="'+esc(r[0])+'" aria-label="開始日"'+(can&&!lock?'':' disabled')+'><span>〜</span><input type="date" data-sa="'+o.id+'|'+i+'|1" value="'+esc(r[1])+'" aria-label="終了日"'+(can&&!lock?'':' disabled')+'>'+(can&&!lock&&rs.length>1?'<button class="sm" data-a="saDel" data-id="'+o.id+'|'+i+'">削除</button>':'')+'</div>').join('');
   const btns=!can?'':lock?'<span class="small muted">請求書発行済み(変更不可)</span>':'<button class="sm" data-a="saAdd" data-id="'+o.id+'">+ 期間を追加</button> <button class="sm" data-a="saPlan" data-id="'+o.id+'">予定の期間に戻して入力</button> <button class="sm" data-a="saDraft" data-id="'+o.id+'">保存(顧客確認待ち)</button> <button class="sm pri" data-a="saOk" data-id="'+o.id+'">確定</button>'+(o.ad!=null?' <button class="sm" data-a="saClr" data-id="'+o.id+'">予定に戻す</button>':'');
   return '<div style="border:1px solid var(--line,#d9deea);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div class="tools" style="margin:0"><b class="mono">'+esc(o.id)+'</b><span>'+esc(legsOf(o).map(l=>cj(l.country)).filter((v,i,x)=>x.indexOf(v)===i).join(' + '))+' / '+o.qty+'台</span><span class="muted small">予定 '+esc(o.start)+' 〜 '+esc(o.end)+'('+(k.planDays||k.days)+'日)</span><span class="pill '+l[1]+'">'+l[0]+'</span></div>'+rowsH+
-    '<div class="small"><span>通信した日数</span>: <b id="sad-'+o.id+'">'+c.days+'</b> <span>日</span> <span id="sae-'+o.id+'" style="color:#b42318">'+esc(c.err)+'</span></div><div class="tools" style="margin:0">'+btns+'</div></div>';
+    '<div class="small"><span>通信した日数</span>: <b id="sad-'+o.id+'">'+c.days+'</b> <span>日</span> <span id="sae-'+o.id+'" style="color:#b42318">'+esc(c.err)+'</span></div>'+sdUI(o,can,lock,c.days)+'<div class="tools" style="margin:0">'+btns+'</div></div>';
 }
-function saLive(o){const c=saCheck(saGet(o)),a=document.getElementById('sad-'+o.id),b=document.getElementById('sae-'+o.id);if(a)a.textContent=c.days;if(b)b.textContent=c.err;}
+/* 端末ごとの期間。上の期間を全端末の初期値にして、ずれた端末だけ直す */
+function sdGet(o){const X=S.st;X.dd=X.dd||{};if(!X.dd[o.id]){const d={};Object.keys(o.dr||{}).forEach(k=>{d[k]=o.dr[k].map(r=>[r[0],r[1]]);});X.dd[o.id]=d;}return X.dd[o.id];}
+function sdLive(o,dev){const r=sdGet(o)[dev],c=r?saCheck(r):{days:0,err:''},a=document.getElementById('sdd-'+o.id+'-'+dev),b=document.getElementById('sde-'+o.id+'-'+dev);if(a)a.textContent=c.days;if(b)b.textContent=c.err;}
+function sdUI(o,can,lock,baseDays){
+  const ds=devsOf(o);if(!ds.length)return '';const D=sdGet(o),ed=can&&!lock;
+  const rowsOf=id=>D[id].map((r,i)=>'<div class="tools" style="margin:0;gap:6px"><input type="date" data-sd="'+o.id+'|'+id+'|'+i+'|0" value="'+esc(r[0])+'" aria-label="開始日"'+(ed?'':' disabled')+'><span>〜</span><input type="date" data-sd="'+o.id+'|'+id+'|'+i+'|1" value="'+esc(r[1])+'" aria-label="終了日"'+(ed?'':' disabled')+'>'+(ed&&D[id].length>1?'<button class="sm" data-a="sdDel" data-id="'+o.id+'|'+id+'|'+i+'">削除</button>':'')+'</div>').join('');
+  return '<div style="border-top:1px dashed var(--line,#d9deea);padding-top:8px;display:flex;flex-direction:column;gap:6px"><div class="small"><b>端末ごとの期間</b> <span class="muted">(初期値は上の期間。ずれた端末だけ「この端末だけ変更」で直します)</span></div>'+
+    ds.map(id=>{const own=!!D[id],c=own?saCheck(D[id]):null;return '<div style="display:flex;flex-direction:column;gap:4px;padding:6px 8px;background:var(--bg2,#f6f8fb);border-radius:6px"><div class="tools" style="margin:0"><b class="mono">'+esc(id)+'</b>'+(own?'<span class="small"><b id="sdd-'+o.id+'-'+id+'">'+c.days+'</b> 日 <span id="sde-'+o.id+'-'+id+'" style="color:#b42318">'+esc(c.err)+'</span></span><span class="pill warn">この端末だけ変更</span>':'<span class="small"><span data-sdb="'+o.id+'">'+baseDays+'</span> 日 <span class="muted">(上の期間と同じ)</span></span>')+(ed?(own?'<button class="sm" data-a="sdAdd" data-id="'+o.id+'|'+id+'">+ 期間を追加</button><button class="sm" data-a="sdOff" data-id="'+o.id+'|'+id+'">上の期間に戻す</button>':'<button class="sm" data-a="sdOn" data-id="'+o.id+'|'+id+'">この端末だけ変更</button>'):'')+'</div>'+(own?rowsOf(id):'')+'</div>';}).join('')+'</div>';
+}
+A.sdOn=id=>{const a=id.split('|'),o=ord(a[0]);if(!o)return;sdGet(o)[a[1]]=saGet(o).map(r=>[r[0],r[1]]);};
+A.sdOff=id=>{const a=id.split('|'),o=ord(a[0]);if(o)delete sdGet(o)[a[1]];};
+A.sdAdd=id=>{const a=id.split('|'),o=ord(a[0]);if(!o)return;const rs=sdGet(o)[a[1]];if(!rs)return;const last=rs.length?rs[rs.length-1][1]:o.start;rs.push([addD(validD(last)?last:o.start,2),addD(validD(last)?last:o.start,2)]);};
+A.sdDel=id=>{const a=id.split('|'),o=ord(a[0]);if(!o)return;const rs=sdGet(o)[a[1]];if(rs&&rs.length>1)rs.splice(+a[2],1);};
+function saLive(o){const c=saCheck(saGet(o)),a=document.getElementById('sad-'+o.id),b=document.getElementById('sae-'+o.id);if(a)a.textContent=c.days;if(b)b.textContent=c.err;document.querySelectorAll('[data-sdb="'+o.id+'"]').forEach(e=>{e.textContent=c.days;});}
 const saO=id=>ord(String(id).split('|')[0]);
 A.saAdd=id=>{const o=saO(id);if(!o)return;const rs=saGet(o),last=rs.length?rs[rs.length-1][1]:o.start;rs.push([addD(validD(last)?last:o.start,2),addD(validD(last)?last:o.start,2)]);};
 A.saDel=id=>{const o=saO(id),i=+String(id).split('|')[1];if(!o)return;const rs=saGet(o);if(rs.length>1)rs.splice(i,1);};
@@ -976,9 +1016,11 @@ function saSave(id,st){
   if(S.busy||!(S.role==='admin'||S.role==='staff'))return;const o=ord(id);if(!o)return;
   let rs=[],c=null;if(st){rs=saGet(o).map(r=>[r[0],r[1]]);c=saCheck(rs);if(c.err){toast(c.err);return;}rs.sort((a,b)=>a[0]<b[0]?-1:1);
     if(st==='ok'&&!confirm(id+': 通信した日数 '+c.days+' 日(期間 '+rs.map(r=>r[0]===r[1]?r[0]:r[0]+'〜'+r[1]).join(', ')+')で確定します。顧客に確認してもらった内容ですか?'))return;}
-  S.busy=true;adminCall({type:'actset',orderId:id,state:st,ar:rs}).then(j=>{S.busy=false;
-    if(j&&j.ok){if(st){o.ad=c.days;o.ar=rs;o.as=st;o.asAt=TODAY;}else{delete o.ad;delete o.ar;delete o.as;delete o.asAt;}if(S.st&&S.st.ed)delete S.st.ed[id];toast(st==='ok'?'確定しました':st?'保存しました(顧客確認待ち)':'予定に戻しました');pull();render();}
-    else toast(({forbidden:'この操作はできません',notfound:'注文が見つかりません',locked:'請求書番号が発行済みのため変更できません',unsupported:'この注文は対象外です(eSIM・複数国)',days:'日付が正しくありません',overlap:'期間が重なっています',status:'この状態の注文には入力できません',auth:'ログインの有効時間が切れました'})[j&&j.error]||'保存できませんでした');
+  let dr=null;if(st){const D=sdGet(o),ids=devsOf(o),bj=JSON.stringify(rs);dr={};for(const id of Object.keys(D)){if(ids.indexOf(id)<0)continue;const dc=saCheck(D[id]);if(dc.err){toast(id+': '+dc.err);return;}const dv=D[id].map(r=>[r[0],r[1]]).sort((a,b)=>a[0]<b[0]?-1:1);if(JSON.stringify(dv)!==bj)dr[id]=dv;}if(!Object.keys(dr).length)dr=null;
+    if(dr&&Object.keys(dr).length>o.qty){toast('端末ごとの期間が、台数('+o.qty+'台)を超えています');return;}}
+  S.busy=true;adminCall(Object.assign({type:'actset',orderId:id,state:st,ar:rs},dr?{dr}:{})).then(j=>{S.busy=false;
+    if(j&&j.ok){if(st){o.ad=c.days;o.ar=rs;o.as=st;o.asAt=TODAY;if(dr)o.dr=dr;else delete o.dr;}else{delete o.ad;delete o.ar;delete o.dr;delete o.as;delete o.asAt;}if(S.st&&S.st.ed)delete S.st.ed[id];if(S.st&&S.st.dd)delete S.st.dd[id];toast(st==='ok'?'確定しました':st?'保存しました(顧客確認待ち)':'予定に戻しました');pull();render();}
+    else toast(({forbidden:'この操作はできません',notfound:'注文が見つかりません',locked:'請求書番号が発行済みのため変更できません',unsupported:'この注文は対象外です(eSIM・複数国)',days:'日付が正しくありません',overlap:'期間が重なっています',dev:'この注文の端末ではない端末が含まれています',status:'この状態の注文には入力できません',auth:'ログインの有効時間が切れました'})[j&&j.error]||'保存できませんでした');
   }).catch(()=>{S.busy=false;toast('通信できませんでした');});
 }
 /* 料金表: 価格データは注文計算と同じ表(CT / MONTHLY / ES / INS)を使う。ここに別の価格を持たない=注文金額とズレない */
