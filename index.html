@@ -945,6 +945,9 @@ function devLineC(o){
   return '<div class="muted small" style="margin-top:4px">'+(o.devs.length?T('Devices','Thiết bị'):T('Selected devices','Thiết bị đã chọn'))+': '+ids.map(id=>'<span class="mono">'+id+' · IMEI '+(dv(id)||{imei:'-'}).imei+'</span>'+(uname(o.users,id)?' ('+esc(uname(o.users,id))+')':'')).join(', ')+st+'</div>';
 }
 /* 状態を進めるボタン(詳細画面とデモ画面で共通) */
+/* 注文詳細でいつでも選べるステータス(eSIMは、機器の状態を持たないので少なめ) */
+function ordStatusList(o){return o.product==='esim'?['quoted','pending','issued','cancelled']:['quoted','pending','approved','delivery','using','onsite','completed','returned','cancelled'];}
+const STATUS_ACTIVE=['approved','delivery','using','onsite'];
 /* ---- 売上・入金・未回収(承認後の注文だけ。VAT込み。月は「利用開始日」の月) ---- */
 /* 1注文の入金状況。支払期限: 後払い=利用終了日+30日 / 前払い=利用開始日。残額があり期限を過ぎたら「回収遅れ」 */
 /* 未回収ページ: 残額のある注文を、顧客別・遅れ日数別に */
