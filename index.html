@@ -644,7 +644,7 @@ document.addEventListener('focusin',e=>{const el=e.target;if(el&&el.dataset&&el.
 document.addEventListener('input',e=>{
   let el=e.target;
   if(el.dataset&&el.dataset.ctl!==undefined){const c=ctFind(el.value,el.dataset.ctl==='e'?ESC():CTL());if(!c)return;el={dataset:Object.assign({},el.dataset),value:c,type:'text'};}
-  if(el.dataset.stm!==undefined&&S.st){const k=el.dataset.stm;if(k==='who'){S.st.who=el.value.slice(0,60);try{localStorage.setItem('mv_who',S.st.who);}catch(_){}return;}if(k==='cust'||k==='month'){S.st[k]=el.value;render();}else{const m=k.match(/^adj([LA]):(\d+)$/);if(m&&S.st.adj[+m[2]])S.st.adj[+m[2]][m[1]==='L'?'l':'a']=el.value;}return;}
+  if(el.dataset.stm!==undefined&&S.st){const k=el.dataset.stm;const live=()=>{const pp=document.querySelector('.paper');if(pp)pp.outerHTML=stDoc(S.st,stLines(S.st));};if(k==='who'){S.st.who=el.value.slice(0,60);try{localStorage.setItem('mv_who',S.st.who);}catch(_){}live();return;}if(k==='date'){S.st.date=el.value.slice(0,30);live();return;}if(k.slice(0,3)==='dv:'){S.st.dv=S.st.dv||{};S.st.dv[k.slice(3)]=el.value.slice(0,120);live();return;}if(k==='cust'||k==='month'){S.st[k]=el.value;render();}else{const m=k.match(/^adj([LA]):(\d+)$/);if(m&&S.st.adj[+m[2]])S.st.adj[+m[2]][m[1]==='L'?'l':'a']=el.value;}return;}
   if(el.dataset.sd!==undefined){const a=el.dataset.sd.split('|'),o=ord(a[0]),r=o&&sdGet(o)[a[1]];if(r&&r[+a[2]]){r[+a[2]][+a[3]]=el.value;sdLive(o,a[1]);}return;}
   if(el.dataset.sa!==undefined){const a=el.dataset.sa.split('|'),o=ord(a[0]);if(o){saGet(o)[+a[1]][+a[2]]=el.value;saLive(o);}return;}
   if(el.dataset.pl!==undefined){PL[el.dataset.pl]=el.value;render();if(el.dataset.pl==='q'){const n=document.getElementById('plq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}return;}
@@ -953,16 +953,17 @@ const ST_OK=['approved','delivery','using','onsite','completed','returned','issu
 /* スクリーンショットを読み込み、幅1400pxまで縮小したJPEGにして持つ(画面を閉じるまで。月次確認書の表の下に入る) */
 /* 明細の行: 利用実績の期間が複数ある日額プランは、期間ごとに行を分ける(金額は日数で按分し、端数は最後の行で合わせる)。月額プラン・特別価格は1行 */
 /* 確認書の明細行(HTML・PDF)。端末ごとに期間が違う注文は、同じ期間の端末ごとに行を分ける。合計(税込)は、金額の重みで按分して端数を最後の行で合わせる */
+const stDev=x=>x.dv||devsOf(x.o).join(', ');
 function stItems(x){
-  const o=x.o,k=x.k;
+  const o=x.o,k=x.k,dv=stDev(x);
   if(k.groups&&!k.ovr){const it=[];k.groups.forEach(g=>{
-    if(g.segs)g.segs.forEach(s=>it.push({from:s.start,to:s.end,days:s.days,qty:g.qty,dev:g.ids.join(', '),w:g.qty*s.rate*s.days,country:s.country,rate:s.rate}));
-    else if(!k.monthly)g.rs.forEach(r=>{const d=diff(r[0],r[1])+1;it.push({from:r[0],to:r[1],days:d,qty:g.qty,dev:g.ids.join(', '),w:g.qty*k.rate*d});});
-    else it.push({from:g.rs[0][0],to:g.rs[g.rs.length-1][1],days:g.days,qty:g.qty,dev:g.ids.join(', '),w:g.qty*g.unit});});
+    if(g.segs)g.segs.forEach(s=>it.push({from:s.start,to:s.end,days:s.days,qty:g.qty,dev:x.dv||g.ids.join(', '),w:g.qty*s.rate*s.days,country:s.country,rate:s.rate}));
+    else if(!k.monthly)g.rs.forEach(r=>{const d=diff(r[0],r[1])+1;it.push({from:r[0],to:r[1],days:d,qty:g.qty,dev:x.dv||g.ids.join(', '),w:g.qty*k.rate*d});});
+    else it.push({from:g.rs[0][0],to:g.rs[g.rs.length-1][1],days:g.days,qty:g.qty,dev:x.dv||g.ids.join(', '),w:g.qty*g.unit});});
     return it;}
-  if(k.segs&&!k.ovr)return k.segs.map(g=>({from:g.start,to:g.end,days:g.days,w:g.rate*g.days}));
-  if(!(o.ar&&o.ar.length&&o.product==='wifi'&&!k.monthly&&!k.ovr&&!k.legs&&k.days>0))return [{from:o.start,to:o.end,days:k.days,w:1}];
-  return o.ar.slice().sort((a,b)=>a[0]<b[0]?-1:1).map(r=>({from:r[0],to:r[1],days:diff(r[0],r[1])+1,w:diff(r[0],r[1])+1}));
+  if(k.segs&&!k.ovr)return k.segs.map(g=>({from:g.start,to:g.end,days:g.days,dev:dv,w:g.rate*g.days}));
+  if(!(o.ar&&o.ar.length&&o.product==='wifi'&&!k.monthly&&!k.ovr&&!k.legs&&k.days>0))return [{from:o.start,to:o.end,days:k.days,dev:dv,w:1}];
+  return o.ar.slice().sort((a,b)=>a[0]<b[0]?-1:1).map(r=>({from:r[0],to:r[1],days:diff(r[0],r[1])+1,dev:dv,w:diff(r[0],r[1])+1}));
 }
 /* 保険・郵送費用(貸出時/返却時)は、サービスの行とは別の行にする(いずれも税込。サービスの行は、残りの金額) */
 function stExtras(x){
@@ -983,6 +984,7 @@ function saSec(D){
   return '<div class="stack" style="gap:8px"><b class="small">利用実績(通信した日)</b><p class="muted small" style="margin:0">予定どおりでない注文だけ、期間を直してください。日を飛ばして使った場合は「+ 期間を追加」で行を分けます(例: 12/1〜12/3 と 12/5 → 4日)。入力後は「保存」(顧客確認待ち)→ お客様に確認してもらってから「確定」。</p>'+L.map(x=>actIs(x.o)?saUI(x.o):'<div class="small muted"><b class="mono">'+esc(x.o.id)+'</b> <span>月額プランを含む複数国の注文は、予定のまま計算します。</span></div>').join('')+'</div>';
 }
 /* 月次確認書 → 会社の様式(Excel)用のデータ。Wi-Fiの明細だけ。1行=1レンタル(複数国は国ごと)。金額は税抜、VATは顧客の税率 */
+const stDate=X=>{const v=String(X.date||'').trim();if(v)return v;const t=new Date();return t.getDate()+'/'+(t.getMonth()+1)+'/'+t.getFullYear();};
 /* 会社の様式(STMT_TPL)を読み込み、明細の行数に合わせて行を増やして書き込む。書式・結合・印刷設定は様式のまま */
 /* ---- 利用実績(後払い): 通信した日数を入れて確定する。流れ: 予定 → 実績入力(顧客確認待ち) → 確定(顧客が確認したあと)。請求書番号を発行したら変更できない ---- */
 /* 利用実績(後払い)は、月次確認書の画面で入れる。実際に通信した期間を、日付で複数入れられる(例: 12/1〜12/3 と 12/5 → 4日)。流れ: 予定 → 保存(顧客確認待ち) → 確定。請求書番号の発行後は変更不可 */
